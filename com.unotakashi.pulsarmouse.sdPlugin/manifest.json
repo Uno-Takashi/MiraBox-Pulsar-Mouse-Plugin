@@ -1,9 +1,9 @@
 {
-  "Name": "Pulsar Mouse Controller",
+  "Name": "Pulsar Mouse Plugin",
   "Version": "0.1.0",
   "Author": "Uno-Takashi",
   "Description": "Shows a Pulsar mouse's battery and settings on a knob or key, and changes its DPI step, polling rate, lift-off distance, profile and more. Several mice supported. No vendor software needed.",
-  "URL": "https://github.com/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin",
+  "URL": "https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin",
   "Icon": "static/img/plugin.png",
   "Category": "Pulsar Mouse",
   "CategoryIcon": "static/img/category.png",

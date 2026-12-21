@@ -1,15 +1,15 @@
-# Pulsar Mouse Controller for Stream Dock
+# Pulsar Mouse Plugin for MiraBox Stream Dock
 
-[![CI](https://github.com/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin/actions/workflows/ci.yml)
-[![Coverage](https://raw.githubusercontent.com/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin/python-coverage-comment-action-data/badge.svg)](https://github.com/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin/tree/python-coverage-comment-action-data)
-[![Release](https://img.shields.io/github/v/release/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin)](https://github.com/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin/total)](https://github.com/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin/releases)
+[![CI](https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin/actions/workflows/ci.yml)
+[![Coverage](https://raw.githubusercontent.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin/python-coverage-comment-action-data/badge.svg)](https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin/tree/python-coverage-comment-action-data)
+[![Release](https://img.shields.io/github/v/release/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin)](https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin/total)](https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin/releases)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20(CLI)-informational)
 ![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A [Mirabox Stream Dock](https://www.mirabox.com/) plugin that shows the **battery and settings of a Pulsar
+A [MiraBox Stream Dock](https://www.mirabox.com/) plugin that shows the **battery and settings of a Pulsar
 mouse** on a knob or a key, and **changes them from the Stream Dock**: DPI step, polling rate, lift-off
 distance, profile, debounce, sleep timer, motion sync, angle snapping and ripple control.
 It talks to the mouse's USB dongle (or its cable) directly: Pulsar Fusion does not need to be running or
@@ -51,7 +51,7 @@ installed. Several mice and dongles can be connected at once; each key or knob c
 
 | | |
 |---|---|
-| Stream Dock | Mirabox Stream Dock software on Windows 10 / 11 (tested with 3.10.206 on Windows 11) or macOS 11+ (Apple silicon build, not yet tested on a Mac). The knob needs a device with knobs and a control bar (tested on the **N4 Pro E**, firmware V4.N4 Pro E_HXWY.02.015); the key works on any device with keys. |
+| Stream Dock | MiraBox Stream Dock software on Windows 10 / 11 (tested with 3.10.206 on Windows 11) or macOS 11+ (Apple silicon build, not yet tested on a Mac). The knob needs a device with knobs and a control bar (tested on the **N4 Pro E**, firmware V4.N4 Pro E_HXWY.02.015); the key works on any device with keys. |
 | Connection | Pulsar **1K dongle** (USB `3710:5402`), **8K dongles** (`3710:5403` with the status LED, `3710:5404`), or the mouse's own USB cable. |
 | Mouse | Mice driven by Pulsar Fusion 1.0.5.4, see below. |
 
@@ -87,7 +87,7 @@ the Stream Dock actions do not use them yet.
 
 ## Install
 
-Every [release](https://github.com/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin/releases/latest) has:
+Every [release](https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin/releases/latest) has:
 
 | File | For |
 |---|---|
@@ -98,7 +98,9 @@ Every [release](https://github.com/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-P
 | `SHA256SUMS.txt` | checksums of the files above |
 
 The builds are made by [GitHub Actions](.github/workflows/build.yml) from the tagged commit, with build provenance
-attestations (`gh attestation verify <file> --repo Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin`).
+attestations (`gh attestation verify <file> --repo Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin`). v0.1.0 was built
+before the repository was renamed from `Mirabox-Pulsar-Mouse-Controller-Plugin`: verify its files with
+`--repo Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin` (or `--owner Uno-Takashi`).
 The Windows plugin is tested on a real device; the macOS and Linux builds are smoke-tested by CI with the simulated
 mouse but not yet with real hardware. Reports are welcome.
 
@@ -160,7 +162,7 @@ the same reply register and may now and then miss an answer (the plugin then sho
 
 `pulsar-mouse` reads and changes the same settings from a terminal, on Windows, macOS and Linux (Stream Dock
 is not needed). Download the file for your system from the
-[latest release](https://github.com/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin/releases/latest), or run
+[latest release](https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin/releases/latest), or run
 it from a checkout with `uv run python cli.py`.
 
 ```console
