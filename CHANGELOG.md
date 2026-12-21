@@ -17,6 +17,9 @@ All notable changes to this project are documented here. The format follows
 - The plugin zip now carries `LICENSE` and `THIRD_PARTY_NOTICES.md`, and the notices list the libraries the
   binaries bundle (Python, Pillow and its libraries, websocket-client, hidapi, OpenSSL, and libusb / libudev on
   Linux) with their licences.
+- Every plugin zip and command line archive also carries `THIRD_PARTY_LICENSES.txt`: the full licence and copyright
+  texts of everything the binaries bundle, with the exact versions and, for the LGPL libraries, where their sources
+  are. It is written at build time from what PyInstaller bundled.
 
 ### Fixed
 

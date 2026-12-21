@@ -1,0 +1,10 @@
+From util-linux 2.32.1, libblkid/COPYING and libmount/COPYING (the full licence text follows as LGPL-2.1):
+
+This library is free software; you can redistribute it and/or
+modify it under the terms of the GNU Lesser General Public
+License as published by the Free Software Foundation; either
+version 2.1 of the License, or (at your option) any later
+version.
+
+The complete text of the license is available in the
+../Documentation/licenses/COPYING.LGPLv2.1 file.

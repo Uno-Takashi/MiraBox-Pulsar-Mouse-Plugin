@@ -177,8 +177,17 @@ The plugin (Windows and macOS; `CodePathWin` / `CodePathMac` in the manifest nam
 uv sync --frozen
 uv run --frozen pyinstaller --noconfirm main.spec      # dist/PulsarMouse.exe on Windows, dist/PulsarMouse on macOS
 uv run --frozen python scripts/exe_smoke.py              # the end-to-end test against the binary
-uv run --frozen python scripts/package.py plugin --win dist/PulsarMouse.exe   # and/or --mac dist/PulsarMouse
+uv run --frozen python scripts/licenses.py --platform windows-x86_64 --build build/main --build build/cli \
+    --out dist/THIRD_PARTY_LICENSES-windows-x86_64.txt   # the full licence texts of what the binaries bundle
+uv run --frozen python scripts/package.py plugin --win dist/PulsarMouse.exe \
+    --licenses dist/THIRD_PARTY_LICENSES-windows-x86_64.txt   # and/or --mac dist/PulsarMouse, with its licences
 ```
+
+`scripts/licenses.py` reads what PyInstaller bundled from its tables of contents (`build/*/PYZ-00.toc`,
+`PKG-00.toc`) and writes the name, exact version and full licence text of each part; it fails when anything bundled
+has no licence text. Run it with the interpreter that built the binaries. `packaging/licenses/` holds the upstream
+texts the build environment does not ship (the libraries linked into Python, the Linux libraries the hidapi wheel
+vendors, libgcc).
 
 The release zip carries both binaries (`--require-all`); `.github/workflows/build.yml` builds each on its own
 runner and assembles the zip. To try a build in Stream Dock: quit Stream Dock, unzip into its plugins folder
@@ -192,7 +201,9 @@ The command line (Windows, macOS, Linux):
 uv sync --frozen
 uv run --frozen pyinstaller --noconfirm cli.spec        # dist/pulsar-mouse (dist\pulsar-mouse.exe on Windows)
 uv run --frozen python scripts/cli_smoke.py            # the built binary against the simulator
-uv run --frozen python scripts/package.py cli --binary dist/pulsar-mouse --platform linux-x86_64
+uv run --frozen python scripts/licenses.py --platform linux-x86_64 --build build/cli --out dist/THIRD_PARTY_LICENSES-linux-x86_64.txt
+uv run --frozen python scripts/package.py cli --binary dist/pulsar-mouse --platform linux-x86_64 \
+    --licenses dist/THIRD_PARTY_LICENSES-linux-x86_64.txt
 ```
 
 The hidapi wheel carries its native code on all three systems (on Linux also libusb and libudev, which

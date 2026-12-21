@@ -73,8 +73,13 @@ SOFTWARE.
 
 The release binaries (`PulsarMouse.exe` / `PulsarMouse`, the plugin; `pulsar-mouse`, the command line) are
 built with PyInstaller and contain, unmodified, the following software under its own licence. Every plugin zip and
-command line archive carries this file and [LICENSE](LICENSE). The sources are at the addresses given; to use other
-versions of these libraries, build the binaries yourself from this repository (see docs/development.md, "Building").
+command line archive carries this file, [LICENSE](LICENSE) and **THIRD_PARTY_LICENSES.txt**: the full licence and
+copyright texts of everything the binaries bundle, with the exact versions, written at build time by
+`scripts/licenses.py` from the build environment (the licence files of the installed distributions, Python's
+LICENSE.txt, PyInstaller's COPYING.txt) and, for what that environment does not carry (the libraries linked into
+Python, the Linux libraries vendored by the hidapi wheel), from the upstream texts in `packaging/licenses/`. For the
+libraries under the LGPL it also says where the sources of exactly those versions are. To use other versions of
+these libraries, build the binaries yourself from this repository (see docs/development.md, "Building").
 
 | Software | Licence | In | Source |
 |---|---|---|---|

@@ -100,7 +100,8 @@ Watch the run until it ends (`gh run watch <id> --exit-status`, run in the backg
    `sha256sum -c SHA256SUMS.txt` there, and `gh attestation verify <file> --repo <owner>/<repo>` for the zip and one
    CLI archive.
 3. Look inside the plugin zip (Python `zipfile`, `unzip` may be missing): `manifest.json` says `"Version": "<V>"`,
-   both `PulsarMouse.exe` and `PulsarMouse` are there, and `PulsarMouse` is executable (mode 0755).
+   both `PulsarMouse.exe` and `PulsarMouse` are there, `PulsarMouse` is executable (mode 0755), and `LICENSE`,
+   `THIRD_PARTY_NOTICES.md` and `THIRD_PARTY_LICENSES.txt` (with the Windows and the macOS part) are there.
 4. The release page shows the CHANGELOG section and the file table; the README's Release and Downloads badges
    pick up the new version.
 

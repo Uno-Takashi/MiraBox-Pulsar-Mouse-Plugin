@@ -60,9 +60,15 @@ jobs:
         run: uv run pyinstaller --noconfirm cli.spec
       - name: Smoke test of the command line (simulated mouse)
         run: uv run python scripts/cli_smoke.py
+      - name: Full licence texts of everything the binaries bundle (fails if one has none)
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          PLUGIN_BUILD: ${{ matrix.plugin && '--build build/main' || '' }}
+        run: uv run python scripts/licenses.py --platform "$PLATFORM" --build build/cli $PLUGIN_BUILD --out "dist/THIRD_PARTY_LICENSES-$PLATFORM.txt"
       - name: Package the command line
         shell: bash
-        run: uv run python scripts/package.py cli --binary "dist/pulsar-mouse${EXE_SUFFIX}" --platform ${{ matrix.platform }} $TAG_ARG
+        run: uv run python scripts/package.py cli --binary "dist/pulsar-mouse${EXE_SUFFIX}" --platform ${{ matrix.platform }} --licenses "dist/THIRD_PARTY_LICENSES-${{ matrix.platform }}.txt" $TAG_ARG
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: build-${{ matrix.platform }}
@@ -71,6 +77,7 @@ jobs:
             dist/PulsarMouse
             dist/pulsar-mouse-*.zip
             dist/pulsar-mouse-*.tar.gz
+            dist/THIRD_PARTY_LICENSES-*.txt
           if-no-files-found: error
 
   package:
@@ -92,7 +99,10 @@ jobs:
           path: dist
           merge-multiple: true
       - name: The plugin zip (Windows exe + macOS binary)
-        run: uv run --no-project python scripts/package.py plugin --win dist/PulsarMouse.exe --mac dist/PulsarMouse --require-all $TAG_ARG
+        run: >-
+          uv run --no-project python scripts/package.py plugin --win dist/PulsarMouse.exe --mac dist/PulsarMouse
+          --licenses dist/THIRD_PARTY_LICENSES-windows-x86_64.txt --licenses dist/THIRD_PARTY_LICENSES-macos-arm64.txt
+          --require-all $TAG_ARG
       - name: Checksums
         working-directory: dist
         run: sha256sum com.unotakashi.pulsarmouse.sdPlugin.zip pulsar-mouse-*.zip pulsar-mouse-*.tar.gz > SHA256SUMS.txt && cat SHA256SUMS.txt

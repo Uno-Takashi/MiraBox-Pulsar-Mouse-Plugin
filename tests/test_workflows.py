@@ -37,3 +37,12 @@ def test_a_release_publishes_only_after_the_checks_and_the_build():
     assert "uses: ./.github/workflows/test.yml" in job("release.yml", "test")
     needs = re.search(r"needs:\s*\[([^\]]*)\]", job("release.yml", "publish"))
     assert needs and {n.strip() for n in needs.group(1).split(",")} == {"test", "build"}
+
+
+def test_the_build_writes_and_ships_the_full_licence_texts():
+    build = text("build.yml")
+    assert "scripts/licenses.py" in build
+    assert (
+        job("build.yml", "binaries").count("--licenses") == 1 and job("build.yml", "package").count("--licenses") == 2
+    )
+    assert "THIRD_PARTY_LICENSES-*.txt" in build
