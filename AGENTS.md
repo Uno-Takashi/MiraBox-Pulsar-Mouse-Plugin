@@ -28,7 +28,8 @@ or Linux; then `scripts/cli_smoke.py` and `scripts/package.py cli`). CI builds a
 (`.github/workflows/build.yml`); a `v*` tag publishes a release (`release.yml`).
 
 Environment: `.devcontainer/` (simulated mouse, no USB in the container). Periodic maintenance:
-`.claude/skills/maintenance/SKILL.md` (`/maintenance`).
+`.claude/skills/maintenance/SKILL.md` (`/maintenance`). Publishing a version: `.claude/skills/release/SKILL.md`
+(`/release`).
 
 ## Layers (Clean Architecture)
 

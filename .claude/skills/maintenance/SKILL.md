@@ -120,11 +120,9 @@ to that exact change, and put the setting back afterwards.
 ## 8. Release (ask)
 
 If the merged changes reach users (a security fix or an update of a dependency shipped in the binaries: hidapi,
-Pillow, websocket-client, PyInstaller), **ask** "Publish v<next patch> with these updates?". If yes: on a branch,
-bump the version in `pyproject.toml`, `com.unotakashi.pulsarmouse.sdPlugin/manifest.json` and
-`src/pulsar_mouse/_version.py`, `uv lock`, add a `CHANGELOG.md` section, merge the PR when green, then
-`git tag v<version> && git push origin v<version>` and watch the release workflow until the release has all
-its files.
+Pillow, websocket-client, PyInstaller), **ask** "Publish v<next patch> with these updates?". If yes, follow
+[the release skill](../release/SKILL.md) (`/release`) with the patch version already chosen: the version bump PR,
+the tag, the release workflow, and the checks of the published files. Put its report line in §9.
 
 ## 9. Report
 

@@ -31,6 +31,12 @@ terminal to talk to a real mouse.
 Container, the pinned GitHub Actions, Python and the dependencies, the upstream protocol and SDK sources, and an
 optional patch release). Claude Code runs it as `/maintenance`; it also works as a checklist by hand.
 
+### Releasing with Claude Code
+
+`.claude/skills/release/SKILL.md` is the runbook for publishing a version (see [Releasing](#releasing)): choosing
+the version, the version bump pull request, the tag, and checking the published files, checksums and build
+provenance. Claude Code runs it as `/release` and asks before anything public happens.
+
 ## Layers and the dependency rule
 
 The code is split into layers (Clean Architecture). Each layer imports only the layers inside it:
@@ -207,3 +213,8 @@ Run both after changing `src/pulsar_mouse/adapters/render/` and commit the resul
    and macOS and the command line on Windows, macOS and Linux, checks that the tag matches the versions,
    assembles the plugin zip, and publishes a GitHub release with the files, `SHA256SUMS.txt` and build provenance
    attestations, using the CHANGELOG section as the notes.
+4. Check the release: the five files are there, `sha256sum -c SHA256SUMS.txt` passes on a download, and
+   `gh attestation verify <file> --repo Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin` succeeds.
+
+The full checklist, with how to choose the version and what to do when a release goes wrong, is the release
+skill (`.claude/skills/release/SKILL.md`).
