@@ -301,3 +301,23 @@ def test_an_unpaired_dongle_that_also_stops_answering():
 
     dongle.send_feature_report = second_read_asleep
     assert registers.read_identity(t, 0x5402) == Link(0x5402, 0)
+
+
+def test_the_write_gap_is_timed_with_a_fine_clock(monkeypatch):
+    """time.monotonic() ticks every ~15.6 ms on Windows: a tick between the write and the next request must not
+    make the gap look elapsed. The gap is timed with time.perf_counter()."""
+    import pulsar_mouse.adapters.hid.transport as transport_module
+
+    real = transport_module.time.monotonic
+    jumps = []
+
+    def coarse():
+        return real() + (0.03 if jumps else 0.0)  # a clock that jumped one tick ahead after the write
+
+    monkeypatch.setattr(transport_module.time, "monotonic", coarse)
+    dongle = SimulatedDongle(SimulatedMouse())
+    t = transport(dongle, write_gap=0.03)
+    t.write(0x07, 0x04, 0x02, payload=[1])
+    jumps.append(True)
+    t.read(0x07, 0x04, 0x02)
+    assert dongle.sent_at[-1] - dongle.sent_at[-2] >= 0.029

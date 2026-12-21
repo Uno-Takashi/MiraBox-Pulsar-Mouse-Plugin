@@ -321,10 +321,14 @@ class MouseMonitor:
                     callbacks = [c for c in self._callbacks.values() if c is not None]
                     self._callbacks.clear()
                     self._view = replace(self._view, pending=())
+                try:
+                    self._publish()  # keys stop showing the dropped changes
+                except Exception:  # already failing: the original error is the one to raise
+                    pass
                 for callback in callbacks:
                     try:
                         callback(False)
-                    except Exception:  # already failing: the original error is the one to raise
+                    except Exception:
                         pass
 
 

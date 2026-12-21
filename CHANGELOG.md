@@ -19,8 +19,9 @@ All notable changes to this project are documented here. The format follows
   binaries bundle (Python, Pillow and its libraries, websocket-client, hidapi, OpenSSL, and libusb / libudev on
   Linux) with their licences.
 - Every plugin zip and command line archive also carries `THIRD_PARTY_LICENSES.txt`: the full licence and copyright
-  texts of everything the binaries bundle, with the exact versions and, for the LGPL libraries, where their sources
-  are. It is written at build time from what PyInstaller bundled.
+  texts of everything the binaries bundle, with the exact versions and where their sources are (for the Linux
+  libraries the hidapi wheel vendors, the exact AlmaLinux 8 source package). It is written at build time from what
+  PyInstaller bundled. The Windows binaries leave out the Universal C run-time, which Windows 10 and later ship.
 
 ### Fixed
 
@@ -35,7 +36,10 @@ All notable changes to this project are documented here. The format follows
 - A mouse whose dongle was unplugged fails at once with "no longer connected", without asking the other dongles
   again on every call.
 - A key or knob whose first picture cannot be sent no longer leaves its mouse unread, and a change that could not
-  be finished after an unexpected error is dropped instead of being written later.
+  be finished after an unexpected error is dropped (and no longer shown as pending) instead of being written later.
+- A dongle that is plugged in but cannot be opened (held by another program) fails with "cannot open" without
+  asking the other dongles again.
+- The 30 ms pause after a write is timed with a fine clock; on Windows it could be shorter before.
 
 ## [0.1.0] - 2026-12-22
 

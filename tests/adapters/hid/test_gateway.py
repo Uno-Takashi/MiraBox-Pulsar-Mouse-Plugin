@@ -743,3 +743,25 @@ def test_a_held_mouse_whose_dongle_was_unplugged_is_no_longer_connected():
         with pytest.raises(NoDongle, match="no longer connected"):
             mouse.read_battery()
     assert len(stays.sent) == asked
+
+
+def test_a_listed_dongle_that_cannot_be_opened_does_not_rediscover():
+    """Plugged in but held by another program: "cannot open", without asking the other dongles again (01/84)."""
+    stays, held = SimulatedDongle(SimulatedMouse()), SimulatedDongle(SimulatedMouse(0x3401), link_pid=0x5403)
+    bus = SimulatedBus(stays, held)
+    mouse = open_device(next(i for i in discover(bus) if i.link.link_pid == 0x5403).id, bus)
+    mouse.read_battery()
+    real_open = bus.open
+
+    def refuse(path):
+        if path == held.path:
+            raise OSError("access denied (held by another program)")
+        return real_open(path)
+
+    bus.open = refuse
+    mouse.gateway.discover()  # another user of the gateway rediscovers meanwhile: the held dongle is not identified
+    asked = len(stays.sent)
+    for _ in range(2):
+        with pytest.raises(NoDongle, match="cannot open"):
+            mouse.read_battery()
+    assert len(stays.sent) == asked

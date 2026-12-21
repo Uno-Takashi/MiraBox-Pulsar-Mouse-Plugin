@@ -78,7 +78,7 @@ class Transport:
             raise NotSupported(reason)
         is_write = not req[2] & 0x80
         if self._last_write is not None:  # right after a write's answer the dongle waits for its next slot
-            wait = self.write_gap - (time.monotonic() - self._last_write)
+            wait = self.write_gap - (time.perf_counter() - self._last_write)  # monotonic ticks ~15.6 ms on Windows
             if wait > 0:
                 time.sleep(wait)
             self._last_write = None
@@ -94,7 +94,7 @@ class Transport:
                     stale = 0
                     if reply[0] == STATUS_ANSWER:
                         if is_write:
-                            self._last_write = time.monotonic()
+                            self._last_write = time.perf_counter()
                         return reply
                     if reply[0] == STATUS_NO_LINK:
                         raise MouseAsleep("no radio link to the mouse")

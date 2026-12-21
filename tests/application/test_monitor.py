@@ -476,3 +476,30 @@ def test_a_writer_that_died_leaves_no_leftover_change(rig):
     assert m.move("step", -1)
     rig.run()
     assert rig.writes(0x05, 0x01) == [1]  # not the step 3 nobody asks for any more
+
+
+def test_keys_stop_showing_changes_the_dead_writer_dropped(rig):
+    m, views = rig.watch()
+
+    class Exploding:
+        def info(self, message):
+            raise SystemError("the log is gone")
+
+        warning = error = info
+
+    def drawing_fails_too(view):
+        if broken:
+            raise RuntimeError("setImage on a closed socket")
+
+    broken = []
+    m.subscribe("other", drawing_fails_too, rig.scheduler)
+    good_log = m._log
+    m._log = Exploding()
+    m.request("polling", 500)
+    m.request("step", 3)
+    broken.append(True)
+    assert views[-1].is_pending("step")
+    with pytest.raises(SystemError, match="the log is gone"):  # the original error is still raised
+        rig.run()
+    m._log = good_log
+    assert views[-1].pending == () and not views[-1].is_pending("step")

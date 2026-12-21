@@ -53,6 +53,15 @@ class HidapiBackend:
         return dev
 
 
+def may_open(entry: dict[str, Any]) -> bool:
+    """The open rule: a Pulsar device interface of the model table (vendor 3710, a known PID, interface 3)."""
+    return (
+        entry.get("vendor_id", VID) == VID
+        and entry.get("product_id") in MATCH_PIDS
+        and entry.get("interface_number") == INTERFACE
+    )
+
+
 def _wrap(job, what: str):
     """Run `job`; an OSError from the HID layer (unplugged, refused) becomes NoDongle."""
     try:
@@ -111,7 +120,7 @@ class HidGateway:
             failures: list[str] = []
             for e in entries:
                 pid, path = e.get("product_id"), e.get("path")
-                if e.get("vendor_id", VID) != VID or pid not in MATCH_PIDS or e.get("interface_number") != INTERFACE:
+                if not may_open(e):
                     continue
                 if path in seen:
                     continue
@@ -142,18 +151,20 @@ class HidGateway:
     def session(self, device: DeviceInfo) -> Iterator[HidSession]:
         """Open the device, ask who is there (01/84), and hold the lock while the caller talks to it.
 
-        Only an interface that discovery found (vendor 3710, a PID of the model table, interface 3) is opened: a
-        `DeviceInfo` made by hand, or found by another gateway, is checked against a fresh discovery first. A device
-        that is no longer listed raises NoDongle at once (the other dongles are not asked again).
+        Only an interface that passes the open rule (vendor 3710, a PID of the model table, interface 3) is opened:
+        a `DeviceInfo` made by hand, or found by another gateway, is checked against a fresh listing first (which
+        sends nothing). A device that is no longer listed raises NoDongle; one that is listed but cannot be opened
+        raises NoDongle ("cannot open") from the open itself. The other dongles are never asked again.
         """
         if self._allowed.get(device.address) != device.link.link_pid:
-            with lock:  # listing sends nothing: an unplugged device fails here, without asking every dongle again
-                listed = {e.get("path") for e in _wrap(self.backend.enumerate, "cannot list USB devices")}
-            if device.address not in listed:
+            with lock:  # listing sends nothing: the open rule is checked on it, no dongle is asked anything
+                entries = _wrap(self.backend.enumerate, "cannot list USB devices")
+            entry = next((e for e in entries if e.get("path") == device.address), None)
+            if entry is None:
                 raise NoDongle(f"{device.name} is no longer connected")
-            self.discover()
-            if self._allowed.get(device.address) != device.link.link_pid:
+            if not may_open(entry) or entry.get("product_id") != device.link.link_pid:
                 raise NotSupported(f"{device.name}: not a device interface discovery found")
+            self._allowed[device.address] = device.link.link_pid  # it passes the open rule; opening may still fail
         with lock:
             dev = _wrap(lambda: self.backend.open(device.address), "cannot open the device")
             try:
