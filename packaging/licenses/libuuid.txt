@@ -1,5 +1,7 @@
 From util-linux 2.32.1, libuuid/COPYING and Documentation/licenses/COPYING.BSD-3:
 
+Copyright (C) 1996, 1997, 1998, 1999 Theodore Ts'o.  (libuuid/src/gen_uuid.c and the other libuuid sources)
+
 This library is free software; you can redistribute it and/or
 modify it under the terms of the Modified BSD License.
 

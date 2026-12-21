@@ -77,9 +77,12 @@ command line archive carries this file, [LICENSE](LICENSE) and **THIRD_PARTY_LIC
 copyright texts of everything the binaries bundle, with the exact versions, written at build time by
 `scripts/licenses.py` from the build environment (the licence files of the installed distributions, Python's
 LICENSE.txt, PyInstaller's COPYING.txt) and, for what that environment does not carry (the libraries linked into
-Python, the Linux libraries vendored by the hidapi wheel), from the upstream texts in `packaging/licenses/`. For the
-libraries under the LGPL it also says where the sources of exactly those versions are. To use other versions of
-these libraries, build the binaries yourself from this repository (see docs/development.md, "Building").
+Python, the Linux libraries vendored by the hidapi wheel), from the upstream texts in `packaging/licenses/`. Each
+library's entry says where its sources are; the Linux libraries the hidapi wheel vendors are AlmaLinux 8 builds, and
+their entries name the exact source package of the bundled build (for example
+`systemd-239-82.el8_10.20.src.rpm` on vault.almalinux.org). To use other versions of these libraries, build the
+binaries yourself from this repository (see docs/development.md, "Building"). On Windows the binaries leave out the
+Universal C run-time, which ships with Windows 10 and later.
 
 | Software | Licence | In | Source |
 |---|---|---|---|

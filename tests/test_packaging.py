@@ -220,3 +220,24 @@ def test_the_full_licence_texts_are_required(tmp_path, binaries):
     binary.write_bytes(b"cli")
     with pytest.raises(SystemExit, match="licence texts"):
         package.package_cli(binary, "linux-x86_64", tmp_path, "1.2.3", licenses=[])
+
+
+@pytest.mark.parametrize("spec", ["main.spec", "cli.spec"])
+def test_the_specs_leave_the_universal_c_runtime_out_on_windows(spec):
+    """The Universal C run-time ships with Windows 10 and later; a PATH folder (a JDK) must not add it."""
+    import re
+
+    source = (ROOT / spec).read_text(encoding="utf-8")
+    namespace = {"re": re}
+    exec(source[source.index("def is_ucrt") : source.rindex("if sys.platform == 'win32':")], namespace)
+    is_ucrt = namespace["is_ucrt"]
+    for name in (
+        "api-ms-win-core-console-l1-1-0.dll",
+        "API-MS-Win-CRT-Runtime-l1-1-0.dll",
+        "ucrtbase.dll",
+        "x\\ucrtbase.dll",
+    ):
+        assert is_ucrt(name), name
+    for name in ("VCRUNTIME140.dll", "python312.dll", "libcrypto-3-x64.dll", "hid.cp312-win_amd64.pyd"):
+        assert not is_ucrt(name), name
+    assert "a.binaries = [b for b in a.binaries if not is_ucrt(b[0])]" in source

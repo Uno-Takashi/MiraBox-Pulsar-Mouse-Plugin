@@ -111,6 +111,33 @@ def owners() -> dict[str, metadata.Distribution]:
     return files
 
 
+def package_dirs() -> dict[str, metadata.Distribution]:
+    """The package folders of the installed distributions (site-packages/<package>), by normalised path.
+
+    A file that a package writes into its own folder at run time (comtypes/gen/__init__.py) is not in the
+    distribution's RECORD but is still that distribution's.
+    """
+    dirs: dict[str, metadata.Distribution] = {}
+    for dist in metadata.distributions():
+        for f in dist.files or []:
+            top = Path(str(f)).parts[0]
+            if len(Path(str(f)).parts) > 1 and not top.endswith((".dist-info", ".data", "..")) and top != "..":
+                dirs[norm(dist.locate_file(top))] = dist
+    return dirs
+
+
+def owner_of(path: str, owner: dict[str, metadata.Distribution], dirs: dict[str, metadata.Distribution]):
+    """The distribution a bundled file belongs to: by RECORD, else by the package folder it is in, else None."""
+    if path in owner:
+        return owner[path]
+    parent = os.path.dirname(path)
+    while parent and parent != os.path.dirname(parent):
+        if parent in dirs:
+            return dirs[parent]
+        parent = os.path.dirname(parent)
+    return None
+
+
 def is_vendored(path: Path) -> bool:
     """A native library a wheel carries next to its package (auditwheel / delvewheel `*.libs`, delocate `.dylibs`)."""
     return path.parent.name.endswith(".libs") or path.parent.name == ".dylibs"
@@ -340,6 +367,22 @@ def pcre2_version(path: Path) -> str:
     return buf.value.decode().split()[0]
 
 
+def el_package(path: Path) -> tuple[str, str, str] | None:
+    """(version, release, AlmaLinux release such as "8.10") of an Enterprise Linux build, from its debug link."""
+    m = re.search(rb"\.so[\d.]*-(\d[\w.+]*)-(\d+\.el(\d+)_(\d+)(?:\.\d+)*)\.\w+\.debug", path.read_bytes())
+    return (m[1].decode(), m[2].decode(), f"{m[3].decode()}.{m[4].decode()}") if m else None
+
+
+def pe_version(path: Path) -> str:
+    """The file version of a Windows PE file (its VS_FIXEDFILEINFO), or ""."""
+    data = path.read_bytes()
+    at = data.find(b"\xbd\x04\xef\xfe")
+    if at < 0 or len(data) < at + 16:
+        return ""
+    ms, ls = int.from_bytes(data[at + 8 : at + 12], "little"), int.from_bytes(data[at + 12 : at + 16], "little")
+    return f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}"
+
+
 @dataclass(frozen=True)
 class Native:
     prefix: str  # the file name starts with this
@@ -347,20 +390,33 @@ class Native:
     licence: str
     texts: tuple[str, ...]
     version: Callable[[Path], str]
-    source: Callable[[str], str]
-
-
-EL8 = (
-    "the AlmaLinux 8 source package of the manylinux_2_28 image the wheel was built in (https://vault.almalinux.org/8/)"
-)
+    source: Callable[[str], str]  # where the sources are (upstream), given the version
+    srpm: str = ""  # the Enterprise Linux source package the build comes from (from its debug link)
 
 
 def util_linux_source(version: str) -> str:
     release = ".".join(version.split(".")[:2])
-    return f"https://mirrors.edge.kernel.org/pub/linux/utils/util-linux/v{release}/; as built: {EL8}"
+    return f"https://mirrors.edge.kernel.org/pub/linux/utils/util-linux/v{release}/"
+
+
+def system_package_source(path: Path) -> str:
+    """The build system's package (and its source package) a collected library belongs to, from dpkg, or ""."""
+    if not shutil.which("dpkg"):
+        return ""
+    fields = "${source:Package} ${source:Version}"
+    owner = subprocess.run(["dpkg", "-S", str(path)], capture_output=True, text=True)
+    package = owner.stdout.split(":", 1)[0].strip() if owner.returncode == 0 else ""
+    if not package:
+        return ""
+    found = subprocess.run(["dpkg-query", "-W", "-f", fields, package], capture_output=True, text=True)
+    if found.returncode != 0 or not found.stdout.strip():
+        return ""
+    src, version = found.stdout.split()
+    return f"the build system's source package {src} {version}"
 
 
 NATIVE = (
+    # Linux: the libraries the hidapi wheel vendors (auditwheel, from the manylinux_2_28 image: AlmaLinux 8 builds)
     Native(
         "libusb-1",
         "libusb",
@@ -368,14 +424,16 @@ NATIVE = (
         ("libusb-authors.txt", "lgpl-2.1.txt"),
         libusb_version,
         lambda v: f"https://github.com/libusb/libusb/releases/tag/v{v}",
+        "libusbx",
     ),
     Native(
         "libudev",
         "libudev (systemd)",
         "LGPL-2.1-or-later",
-        ("lgpl-2.1.txt",),
+        ("systemd-copyright.txt", "lgpl-2.1.txt"),
         lambda p: scan(p, rb"systemd[ -]?(\d{3})"),
-        lambda v: f"https://github.com/systemd/systemd/releases/tag/v{v}; as built: {EL8}",
+        lambda v: f"https://github.com/systemd/systemd/releases/tag/v{v}",
+        "systemd",
     ),
     Native(
         "libblkid",
@@ -384,6 +442,7 @@ NATIVE = (
         ("util-linux-lgpl.txt", "lgpl-2.1.txt"),
         string_version("blkid_get_library_version"),
         util_linux_source,
+        "util-linux",
     ),
     Native(
         "libmount",
@@ -392,6 +451,7 @@ NATIVE = (
         ("util-linux-lgpl.txt", "lgpl-2.1.txt"),
         string_version("mnt_get_library_version"),
         util_linux_source,
+        "util-linux",
     ),
     Native(
         "libuuid",
@@ -399,15 +459,17 @@ NATIVE = (
         "BSD-3-Clause",
         ("libuuid.txt",),
         util_linux_version,
-        lambda v: f"https://github.com/util-linux/util-linux; as built: {EL8}",
+        lambda v: "https://github.com/util-linux/util-linux",
+        "util-linux",
     ),
     Native(
         "libselinux",
         "libselinux",
         "public domain",
         ("libselinux.txt",),
-        lambda p: scan(p, rb"libselinux\.so\.1-(\d[\w.]*?-\d+\.el\d+(?:_\d+)?)"),
-        lambda v: f"https://github.com/SELinuxProject/selinux; as built: {EL8}",
+        lambda p: "",
+        lambda v: "https://github.com/SELinuxProject/selinux",
+        "libselinux",
     ),
     Native(
         "libpcre2-8",
@@ -415,68 +477,183 @@ NATIVE = (
         "BSD-3-Clause WITH PCRE2-exception",
         ("pcre2.txt",),
         pcre2_version,
-        lambda v: f"https://github.com/PCRE2Project/pcre2/releases/tag/pcre2-{v}; as built: {EL8}",
+        lambda v: f"https://github.com/PCRE2Project/pcre2/releases/tag/pcre2-{v}",
+        "pcre2",
     ),
+    # Linux: the GCC run-time library PyInstaller collects from the build system
     Native(
         "libgcc_s",
         "libgcc (GCC run-time library)",
         "GPL-3.0-or-later WITH GCC-exception-3.1",
-        ("gpl-3.0.txt", "gcc-runtime-exception.txt"),
+        ("libgcc-copyright.txt", "gpl-3.0.txt", "gcc-runtime-exception.txt"),
         lambda p: system_package_version(Path(os.path.realpath(p))) or scan(p, rb"GCC: \(([^)]*)\)"),
-        lambda v: f"https://gcc.gnu.org/ (the build system's GCC run-time library, collected by PyInstaller: {v})",
+        lambda v: "https://gcc.gnu.org/",
+    ),
+    # Windows: the Visual C++ run-time, when PyInstaller takes it from elsewhere than the Python installation
+    Native(
+        "vcruntime140",
+        "Microsoft Visual C++ run-time",
+        "Microsoft Distributable Code (Visual C++ Redistributable)",
+        ("msvc-runtime.txt",),
+        pe_version,
+        lambda v: "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist",
     ),
 )
+# The Universal C run-time ships with Windows 10 and later: the specs leave its forwarders out of the binaries.
+UCRT = re.compile(r"^(api-ms-win-.*|ucrtbase)\.dll$", re.IGNORECASE)
 
 
 def native_component(path: Path) -> Component:
+    if UCRT.match(path.name):
+        raise MissingLicence(
+            f"{path}: the Universal C run-time ships with Windows 10 and later; leave it out of the build "
+            "(main.spec and cli.spec drop api-ms-win-*.dll and ucrtbase.dll)"
+        )
     for lib in NATIVE:
         if path.name.lower().startswith(lib.prefix.lower()):
             try:
                 version = lib.version(path)
             except (OSError, AttributeError):
                 version = ""
-            version = version or "not recorded in the library"
+            source = lib.source(version)
+            el = el_package(path) if lib.srpm else None
+            if el is not None:
+                srpm = f"{lib.srpm}-{el[0]}-{el[1]}.src.rpm"
+                version = f"{version or el[0]} (AlmaLinux {el[2]} build {lib.srpm}-{el[0]}-{el[1]})"
+                source += f"; the exact source of this build: https://vault.almalinux.org/{el[2]}/BaseOS/Source/Packages/{srpm}"
+            elif lib.prefix == "libgcc_s":
+                source += f"; {system_package_source(Path(os.path.realpath(path))) or 'the build system GCC'}"
             return Component(
-                lib.name, version, lib.licence, lib.source(version), [(t, text_of(t)) for t in lib.texts], set()
+                lib.name,
+                version or "not recorded in the library",
+                lib.licence,
+                source,
+                [(t, text_of(t)) for t in lib.texts],
+                set(),
             )
     raise MissingLicence(f"{path}: a bundled native library without a licence text in packaging/licenses")
+
+
+# --- the Python installation -------------------------------------------------------------------------------------
+
+# Extension modules of the Python installation whose licence texts this file carries (CPython's, and the libraries
+# in LINKED / CPython's incorporated software). Anything else from the installation fails: _tkinter (Tcl/Tk),
+# _dbm (GDBM / Berkeley DB), _crypt (libcrypt), the test modules.
+PYTHON_EXTENSIONS = frozenset(
+    {
+        "_asyncio",
+        "_bz2",
+        "_ctypes",
+        "_decimal",
+        "_elementtree",
+        "_hashlib",
+        "_lzma",
+        "_msi",
+        "_multiprocessing",
+        "_overlapped",
+        "_queue",
+        "_socket",
+        "_sqlite3",
+        "_ssl",
+        "_uuid",
+        "_wmi",
+        "_zoneinfo",
+        "pyexpat",
+        "select",
+        "unicodedata",
+        "winsound",
+    }
+)
+# Libraries of the Python installation, by file name: the interpreter, the Visual C++ run-time (whose terms are in
+# the Windows build's LICENSE.txt), OpenSSL and libffi (CPython's incorporated software), SQLite (LINKED).
+PYTHON_BINARIES = tuple(
+    re.compile(p, re.IGNORECASE)
+    for p in (
+        r"python3\d*\.dll",
+        r"vcruntime140(_1)?\.dll",
+        r"libcrypto-3[\w-]*\.dll",
+        r"libssl-3[\w-]*\.dll",
+        r"libffi-\d+\.dll",
+        r"sqlite3\.dll",
+        r"libpython3(\.\d+)?\.(so(\.[\d.]+)?|dylib)",
+    )
+)
+
+
+def python_part(file: str, kind: str, path: str, stdlib: str) -> str | None:
+    """Why a file of the Python installation is not covered by Python's licence texts here, or None."""
+    if kind in ("PYMODULE", "PYSOURCE"):
+        return None
+    if kind == "DATA":
+        covered = within(path, stdlib) and not re.search(r"(^|[\\/])(tcl|tk|tkinter|idlelib)", path[len(stdlib) :])
+        return None if covered else "a data file of the Python installation"
+    if kind == "EXTENSION":
+        module = file.split(".")[0]
+        return None if module in PYTHON_EXTENSIONS else f"Python's {module} extension (exclude it from the build)"
+    if any(p.fullmatch(file) for p in PYTHON_BINARIES):
+        return None
+    return "a library of the Python installation (exclude it from the build)"
 
 
 # --- putting it together -------------------------------------------------------------------------------------
 
 
-def collect(build_dirs: Iterable[Path], windows: bool | None = None) -> list[Component]:
+def within(path: str, folder: str) -> bool:
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+
+
+def collect(
+    build_dirs: Iterable[Path], windows: bool | None = None, builtins: Iterable[str] | None = None
+) -> list[Component]:
+    """Every component the builds bundle. Raises MissingLicence listing everything that has no licence text."""
+    build_dirs = list(build_dirs)
     windows = sys.platform == "win32" if windows is None else windows
     entries = toc_entries(build_dirs)
-    owner = owners()
-    base = norm(sys.base_prefix)
-    root = norm(ROOT)
+    owner, dirs = owners(), package_dirs()
+    base, stdlib = norm(sys.base_prefix), norm(sysconfig.get_paths()["stdlib"])
+    own = [norm(ROOT / "src"), norm(ROOT / "main.py"), norm(ROOT / "cli.py")] + [norm(b) for b in build_dirs]
     by_dist: dict[str, Component] = {}
     natives: dict[str, Component] = {}
     extensions: set[str] = set()
+    missing: list[str] = []
     for name, source, kind in entries:
         path = norm(source)
-        module = re.split(r"[./\\]", Path(name).name)[0]
-        dist = owner.get(path)
+        file = name.replace("\\", "/").rsplit("/", 1)[-1]
+        dist = owner_of(path, owner, dirs)
         if dist is not None and not (is_vendored(Path(path)) and dist.metadata["Name"].lower() not in VENDORED_COVERED):
             key = dist.metadata["Name"].lower()
-            if key not in by_dist:
-                by_dist[key] = distribution_component(dist)
-            by_dist[key].bundled.add(name)
-        elif dist is None and path.startswith(base + os.sep):
-            if kind == "EXTENSION":
-                extensions.add(module)
-        elif dist is None and path.startswith(root + os.sep):
+            try:
+                if key not in by_dist:
+                    by_dist[key] = distribution_component(dist)
+                by_dist[key].bundled.add(name)
+            except MissingLicence as e:
+                missing.append(str(e))
+        elif dist is None and within(path, base):
+            problem = python_part(file, kind, path, stdlib)
+            if problem:
+                missing.append(f"{source}: {problem}")
+            elif kind == "EXTENSION":
+                extensions.add(file.split(".")[0])
+        elif dist is None and any(within(path, o) for o in own):
             continue  # this project's own code (LICENSE) and PyInstaller's build products
+        elif kind != "BINARY" and kind != "EXTENSION":
+            missing.append(f"{source}: a bundled file that no installed distribution owns")
         else:
-            component = native_component(Path(source))
-            natives.setdefault(component.name, component).bundled.add(name)
+            try:
+                component = native_component(Path(source))
+            except MissingLicence as e:
+                missing.append(str(e))
+            else:
+                natives.setdefault(component.name, component).bundled.add(name)
+    if missing:
+        raise MissingLicence("\n".join(dict.fromkeys(missing)))
     pyinstaller = metadata.distribution("pyinstaller")
     bootloader = distribution_component(pyinstaller)
     bootloader.name, bootloader.bundled = "PyInstaller bootloader and run-time", {"the executable's bootloader"}
     by_dist.pop("pyinstaller", None)
+    builtins = sys.builtin_module_names if builtins is None else builtins
     return (
-        python_components(extensions, sys.builtin_module_names, windows)
+        python_components(extensions, builtins, windows)
         + [bootloader]
         + [by_dist[k] for k in sorted(by_dist)]
         + [natives[k] for k in sorted(natives)]
@@ -489,9 +666,11 @@ def render(components: list[Component], platform_name: str, project: str, versio
         "",
         "These binaries were built with PyInstaller and contain the following software, unmodified. For each: its",
         "name, exact version, licence, where it comes from, and the full licence texts. This project's own licence",
-        "is LICENSE; THIRD_PARTY_NOTICES.md explains the list. For the libraries under the LGPL, the Source line",
-        "says where the sources of exactly the versions bundled can be obtained; they are not modified, and you may",
-        "rebuild the binaries with other versions of them from this project's sources (docs/development.md).",
+        "is LICENSE; THIRD_PARTY_NOTICES.md explains the list. The Source line of each library says where its",
+        "sources are; for a library that records its build (the Linux libraries vendored by the hidapi wheel are",
+        "AlmaLinux 8 builds), it names the exact source package of the bundled build. The libraries are not",
+        "modified, and you may rebuild the binaries with other versions of them from this project's sources",
+        "(docs/development.md).",
         "",
         "Contents:",
     ]
@@ -529,7 +708,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         components = collect(args.build)
     except MissingLicence as e:
-        print(f"licences: {e}", file=sys.stderr)
+        for line in str(e).splitlines():
+            print(f"licences: {line}", file=sys.stderr)
         return 1
     name, version = project_info()
     args.out.parent.mkdir(parents=True, exist_ok=True)

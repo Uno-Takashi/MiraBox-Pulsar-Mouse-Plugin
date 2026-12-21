@@ -1,0 +1,3 @@
+From systemd 239 (src/libudev): the source files carry no individual copyright lines, only
+"SPDX-License-Identifier: LGPL-2.1+". Copyright the systemd contributors
+(https://github.com/systemd/systemd/graphs/contributors). The licence text follows as LGPL-2.1.

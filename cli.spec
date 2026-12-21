@@ -5,6 +5,9 @@
 # Linux, the shared libraries it links against, which PyInstaller collects); it is imported lazily, hence the
 # hidden import. The command line needs neither Pillow nor the WebSocket client.
 
+import re
+import sys
+
 a = Analysis(
     ['cli.py'],
     pathex=['src'],
@@ -18,6 +21,18 @@ a = Analysis(
     noarchive=False,
     optimize=0,
 )
+
+
+def is_ucrt(dest):
+    """A forwarder of the Universal C run-time, which ships with Windows 10 and later (the manifest's minimum)."""
+    return re.match(r'(api-ms-win-.*|ucrtbase)\.dll$', dest.replace('\\', '/').rsplit('/', 1)[-1], re.I) is not None
+
+
+if sys.platform == 'win32':
+    # Leave out the forwarders PyInstaller finds in a PATH folder (a JDK, for example); scripts/licenses.py fails if
+    # one is bundled.
+    a.binaries = [b for b in a.binaries if not is_ucrt(b[0])]
+
 pyz = PYZ(a.pure)
 
 exe = EXE(

@@ -232,3 +232,9 @@ Run both after changing `src/pulsar_mouse/adapters/render/` and commit the resul
 
 The full checklist, with how to choose the version and what to do when a release goes wrong, is the release
 skill (`.claude/skills/release/SKILL.md`).
+
+**Open decision (for the maintainer): LGPL sources.** The Linux command line bundles LGPL libraries vendored by the
+hidapi wheel (libusb, libudev, libblkid, libmount; AlmaLinux 8 builds). `THIRD_PARTY_LICENSES.txt` names the exact
+source package of each (on vault.almalinux.org), but the releases do not attach those source packages and the
+project makes no written offer for them. Whether to attach them to each release, to make a written offer, or to
+rely on the public links is the maintainer's decision; nothing in the build does either for now.

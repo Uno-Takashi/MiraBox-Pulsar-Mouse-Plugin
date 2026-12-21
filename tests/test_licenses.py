@@ -6,6 +6,7 @@ import importlib.metadata as metadata
 import importlib.util
 import json
 import platform
+import re
 import sys
 from pathlib import Path
 
@@ -84,12 +85,21 @@ def test_vendored_native_libraries_get_their_exact_versions_and_texts(tmp_path):
         binaries.append(("libgcc_s.so.1", LIBGCC, "BINARY"))
     found = by_name(licenses.collect([write_tocs(tmp_path / "build", binaries=binaries)]))
     usb = found["libusb"]
-    assert usb.version.count(".") == 2 and usb.licence == "LGPL-2.1-or-later"
-    assert usb.source == f"https://github.com/libusb/libusb/releases/tag/v{usb.version}"
+    assert (
+        re.match(r"\d+\.\d+\.\d+ \(AlmaLinux 8\.\d+ build libusbx-\d", usb.version)
+        and usb.licence == "LGPL-2.1-or-later"
+    )
+    vault = "https://vault.almalinux.org/8."
+    assert usb.source.startswith("https://github.com/libusb/libusb/releases/tag/v") and vault in usb.source
     assert any("GNU LESSER GENERAL PUBLIC LICENSE" in text for _, text in usb.texts)
-    assert found["libblkid (util-linux)"].version[0].isdigit() and found["libudev (systemd)"].version.isdigit()
-    assert found["libuuid (util-linux)"].version.endswith("(util-linux, as libblkid next to it)")
-    assert found["PCRE2"].version[0].isdigit() and "el8" in found["libselinux"].version
+    for name, srpm in (
+        ("libudev (systemd)", "systemd-"),
+        ("libblkid (util-linux)", "util-linux-"),
+        ("PCRE2", "pcre2-"),
+    ):
+        assert f"/BaseOS/Source/Packages/{srpm}" in found[name].source and found[name].source.endswith(".src.rpm")
+    assert "(util-linux, as libblkid next to it)" in found["libuuid (util-linux)"].version
+    assert "el8" in found["libselinux"].version and "Theodore Ts'o" in found["libuuid (util-linux)"].texts[0][1]
     text = licenses.render(list(found.values()), "linux-x86_64", "Pulsar Mouse Plugin", "1.2.3")
     assert "(the same text as given for" in text  # the LGPL text is written once
     if LIBGCC.exists():
@@ -213,3 +223,170 @@ def test_render_and_main(tmp_path):
     assert licenses.main(["--build", str(build), "--platform", sys.platform, "--out", str(out)]) == 0
     written = out.read_text(encoding="utf-8")
     assert f"binaries for {sys.platform}" in written and "pillow" in written
+
+
+# --- builds of other systems: Windows- and macOS-style tables of contents ------------------------------------
+
+
+def owned(monkeypatch, files: dict[Path, str]) -> None:
+    """Let files that do not exist here (Windows / macOS builds of the wheels) belong to installed distributions."""
+    real = licenses.owners()
+    fake = {**real, **{licenses.norm(path): metadata.distribution(dist) for path, dist in files.items()}}
+    monkeypatch.setattr(licenses, "owners", lambda: fake)
+
+
+BASE = Path(sys.base_prefix)
+PIL_DIR = Path(PIL.__file__).parent
+
+
+def windows_entries():
+    pyd = PIL_DIR / "_imaging.cp312-win_amd64.pyd"
+    hid_pyd = Path(hid.__file__).parent / "hid.cp312-win_amd64.pyd"
+    return (
+        {pyd: "pillow", hid_pyd: "hidapi"},
+        [
+            ("python312.dll", BASE / "python312.dll", "BINARY"),
+            ("VCRUNTIME140.dll", BASE / "vcruntime140.dll", "BINARY"),
+            ("libcrypto-3-x64.dll", BASE / "DLLs" / "libcrypto-3-x64.dll", "BINARY"),
+            ("libffi-8.dll", BASE / "DLLs" / "libffi-8.dll", "BINARY"),
+            ("_ssl.pyd", BASE / "DLLs" / "_ssl.pyd", "EXTENSION"),
+            ("_lzma.pyd", BASE / "DLLs" / "_lzma.pyd", "EXTENSION"),
+            ("_bz2.pyd", BASE / "DLLs" / "_bz2.pyd", "EXTENSION"),
+            ("_uuid.pyd", BASE / "DLLs" / "_uuid.pyd", "EXTENSION"),
+            ("PIL\\_imaging.cp312-win_amd64.pyd", pyd, "EXTENSION"),
+            ("hid.cp312-win_amd64.pyd", hid_pyd, "EXTENSION"),
+        ],
+    )
+
+
+def test_a_windows_build(tmp_path, monkeypatch):
+    files, binaries = windows_entries()
+    owned(monkeypatch, files)
+    build = write_tocs(tmp_path / "build", modules=[("json", Path(json.__file__))], binaries=binaries)
+    found = by_name(licenses.collect([build], windows=True, builtins=("_sha2", "zlib")))
+    assert {"Python", "XZ Utils (liblzma)", "bzip2", "HACL*", "pillow", "hidapi"} <= set(found)
+    assert "libuuid (util-linux)" not in found  # Windows' _uuid uses the system's RPC library
+    assert "PIL\\_imaging.cp312-win_amd64.pyd" in found["pillow"].bundled
+
+
+def test_a_windows_build_reports_every_library_without_a_licence(tmp_path, monkeypatch):
+    files, binaries = windows_entries()
+    owned(monkeypatch, files)
+    jdk = tmp_path / "jdk" / "bin"
+    binaries += [
+        ("api-ms-win-core-console-l1-1-0.dll", jdk / "api-ms-win-core-console-l1-1-0.dll", "BINARY"),
+        ("ucrtbase.dll", jdk / "ucrtbase.dll", "BINARY"),
+        ("_tkinter.pyd", BASE / "DLLs" / "_tkinter.pyd", "EXTENSION"),
+        ("tk86t.dll", BASE / "DLLs" / "tk86t.dll", "BINARY"),
+        ("msvcp140.dll", tmp_path / "System32" / "msvcp140.dll", "BINARY"),
+    ]
+    build = write_tocs(tmp_path / "build", binaries=binaries)
+    with pytest.raises(licenses.MissingLicence) as e:
+        licenses.collect([build], windows=True)
+    lines = str(e.value).splitlines()
+    assert len(lines) == 5
+    assert sum("Universal C run-time" in line for line in lines) == 2
+    assert any("_tkinter extension" in line for line in lines) and any("tk86t.dll" in line for line in lines)
+    assert any("msvcp140.dll" in line and "without a licence text" in line for line in lines)
+
+
+def test_a_vc_runtime_from_outside_python_is_the_microsoft_runtime(tmp_path):
+    dll = tmp_path / "System32" / "VCRUNTIME140.dll"
+    dll.parent.mkdir()
+    info = (0xFEEF04BD).to_bytes(4, "little") + (0x10000).to_bytes(4, "little")
+    info += ((14 << 16) | 38).to_bytes(4, "little") + ((33135 << 16) | 0).to_bytes(4, "little")
+    dll.write_bytes(b"MZ" + b"\0" * 100 + info + b"\0" * 40)
+    component = licenses.native_component(dll)
+    assert component.name == "Microsoft Visual C++ run-time" and component.version == "14.38.33135.0"
+    assert "Microsoft Distributable Code" in component.texts[0][1]
+    assert licenses.pe_version(tmp_path / "System32" / "VCRUNTIME140.dll") == "14.38.33135.0"
+    (tmp_path / "plain.dll").write_bytes(b"MZ")
+    assert licenses.pe_version(tmp_path / "plain.dll") == ""
+
+
+def test_a_macos_build(tmp_path, monkeypatch):
+    jpeg = PIL_DIR / ".dylibs" / "libjpeg.62.4.0.dylib"
+    so = Path(hid.__file__).parent / "hid.cpython-312-darwin.so"
+    owned(monkeypatch, {jpeg: "pillow", so: "hidapi"})
+    binaries = [
+        ("libpython3.12.dylib", BASE / "lib" / "libpython3.12.dylib", "BINARY"),
+        ("PIL/.dylibs/libjpeg.62.4.0.dylib", jpeg, "BINARY"),  # covered by Pillow's licence file
+        ("hid.cpython-312-darwin.so", so, "EXTENSION"),
+    ]
+    found = by_name(licenses.collect([write_tocs(tmp_path / "build", binaries=binaries)], windows=False))
+    assert "PIL/.dylibs/libjpeg.62.4.0.dylib" in found["pillow"].bundled and "hidapi" in found
+
+
+def test_a_macos_build_reports_libraries_without_a_licence(tmp_path, monkeypatch):
+    vendored = Path(hid.__file__).parent / "hidapi.dylibs" / ".dylibs" / "libfoo.1.dylib"
+    owned(monkeypatch, {vendored: "hidapi"})
+    binaries = [
+        ("hidapi/.dylibs/libfoo.1.dylib", vendored, "BINARY"),  # vendored by a wheel whose licence does not cover it
+        ("libssl.3.dylib", tmp_path / "usr" / "local" / "lib" / "libssl.3.dylib", "BINARY"),
+        ("_dbm.cpython-312-darwin.so", BASE / "lib" / "python3.12" / "lib-dynload" / "_dbm.so", "EXTENSION"),
+    ]
+    with pytest.raises(licenses.MissingLicence) as e:
+        licenses.collect([write_tocs(tmp_path / "build", binaries=binaries)], windows=False)
+    text = str(e.value)
+    assert "libfoo.1.dylib" in text and "libssl.3.dylib" in text and "_dbm extension" in text
+
+
+def test_an_unowned_file_in_the_repository_is_not_skipped(tmp_path):
+    stray = ROOT / ".venv" / "lib" / "unowned-library.so"
+    build = write_tocs(tmp_path / "build", binaries=[("unowned-library.so", stray, "BINARY")])
+    with pytest.raises(licenses.MissingLicence, match="unowned-library.so"):
+        licenses.collect([build])
+
+
+def test_files_of_the_python_installation():
+    stdlib = licenses.norm(licenses.sysconfig.get_paths()["stdlib"])
+    assert licenses.python_part("json.py", "PYMODULE", stdlib, stdlib) is None
+    assert licenses.python_part("x.txt", "DATA", licenses.norm(Path(stdlib) / "email" / "x.txt"), stdlib) is None
+    assert licenses.python_part("tk.tcl", "DATA", licenses.norm(Path(stdlib) / "tkinter" / "tk.tcl"), stdlib)
+    assert licenses.python_part("x.dat", "DATA", licenses.norm(BASE / "share" / "x.dat"), stdlib)
+    assert (
+        licenses.python_part("_crypt.so", "EXTENSION", "", stdlib)
+        == "Python's _crypt extension (exclude it from the build)"
+    )
+    assert licenses.python_part("libpython3.12.so.1.0", "BINARY", "", stdlib) is None
+    assert licenses.python_part("libtcl9.0.so", "BINARY", "", stdlib)
+
+
+def test_the_enterprise_linux_build_of_a_library(tmp_path):
+    lib = tmp_path / "libudev-x.so.1.6.11"
+    lib.write_bytes(b"\0libudev.so.1.6.11-239-82.el8_10.20.x86_64.debug\0")
+    assert licenses.el_package(lib) == ("239", "82.el8_10.20", "8.10")
+    component = licenses.native_component(lib)
+    assert component.version == "239 (AlmaLinux 8.10 build systemd-239-82.el8_10.20)" or component.version.startswith(
+        "239"
+    )
+    assert component.source.endswith(
+        "https://vault.almalinux.org/8.10/BaseOS/Source/Packages/systemd-239-82.el8_10.20.src.rpm"
+    )
+    plain = tmp_path / "libudev-y.so.1"
+    plain.write_bytes(b"no debug link")
+    assert licenses.el_package(plain) is None and "vault" not in licenses.native_component(plain).source
+
+
+def test_main_prints_every_problem(tmp_path, capsys):
+    build = write_tocs(
+        tmp_path / "build",
+        binaries=[
+            ("libone.so", tmp_path / "x" / "libone.so", "BINARY"),
+            ("libtwo.so", tmp_path / "x" / "libtwo.so", "BINARY"),
+        ],
+    )
+    assert licenses.main(["--build", str(build), "--platform", "x", "--out", str(tmp_path / "out.txt")]) == 1
+    err = capsys.readouterr().err.splitlines()
+    assert len(err) == 2 and all(line.startswith("licences: ") for line in err)
+
+
+def test_a_file_a_package_wrote_into_its_own_folder_belongs_to_it(tmp_path):
+    """comtypes writes comtypes/gen/__init__.py at run time: it is not in its RECORD but it is comtypes'."""
+    generated = PIL_DIR / "gen" / "__init__.py"
+    stray = Path(PIL.__file__).parents[1] / "stray_module.py"  # site-packages itself: nobody's
+    build = write_tocs(tmp_path / "build", modules=[("PIL.gen", generated)])
+    assert "PIL.gen" in by_name(licenses.collect([build]))["pillow"].bundled
+    build = write_tocs(tmp_path / "build2", modules=[("stray_module", stray)])
+    with pytest.raises(licenses.MissingLicence, match="no installed distribution owns"):
+        licenses.collect([build])
