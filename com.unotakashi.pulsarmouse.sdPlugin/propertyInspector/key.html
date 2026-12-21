@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <title>Pulsar Mouse (key)</title>
+  <link rel="stylesheet" href="pi.css" />
+</head>
+
+<body>
+  <div class="row">
+    <label for="device">Device</label>
+    <select id="device" data-setting="device" data-default="">
+      <option value="">First device found</option>
+    </select>
+    <button type="button" id="rescan" title="Look for devices again">&#x21bb;</button>
+  </div>
+  <div class="row">
+    <label for="press">On press</label>
+    <select id="press" data-setting="press" data-default="next">
+      <option value="next">Next DPI step</option>
+      <option value="previous">Previous DPI step</option>
+      <option value="refresh">Read again only (shows the DPI)</option>
+      <option value="polling">Next polling rate</option>
+      <option value="lod">Next lift-off distance</option>
+      <option value="profile">Next profile</option>
+      <option value="motion_sync">Motion sync on / off</option>
+      <option value="angle_snap">Angle snapping on / off</option>
+      <option value="ripple">Ripple control on / off</option>
+    </select>
+  </div>
+  <div class="row">
+    <label for="label">Label</label>
+    <select id="label" data-setting="label" data-default="model">
+      <option value="model">Mouse model (e.g. X2H V3)</option>
+      <option value="mouse">"Mouse"</option>
+    </select>
+  </div>
+  <div class="help">
+    <p>The key shows the value it changes. Steps wrap around, like the mouse's own DPI button.</p>
+    <p>Tip: put two keys side by side, one "Next" and one "Previous".</p>
+  </div>
+  <script src="pi.js"></script>
+</body>
+
+</html>

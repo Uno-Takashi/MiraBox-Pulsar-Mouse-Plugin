@@ -1,0 +1,60 @@
+{
+  "Name": "Pulsar Mouse Controller",
+  "Version": "0.1.0",
+  "Author": "Uno-Takashi",
+  "Description": "Shows a Pulsar mouse's battery and settings on a knob or key, and changes its DPI step, polling rate, lift-off distance, profile and more. Several mice supported. No vendor software needed.",
+  "URL": "https://github.com/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin",
+  "Icon": "static/img/plugin.png",
+  "Category": "Pulsar Mouse",
+  "CategoryIcon": "static/img/category.png",
+  "CodePath": "PulsarMouse.exe",
+  "CodePathWin": "PulsarMouse.exe",
+  "CodePathMac": "PulsarMouse",
+  "SDKVersion": 3,
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "11"
+    }
+  ],
+  "Actions": [
+    {
+      "UUID": "com.unotakashi.pulsarmouse.knob",
+      "Name": "Mouse Settings & Battery (knob)",
+      "Tooltip": "A mouse setting and the battery in the control bar. Turn to change the DPI step, polling rate, lift-off distance, profile and more; press to read again.",
+      "Icon": "static/img/icon-knob.png",
+      "States": [
+        {
+          "Image": "static/img/knob.png"
+        }
+      ],
+      "Controllers": [
+        "Knob"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false,
+      "PropertyInspectorPath": "propertyInspector/knob.html"
+    },
+    {
+      "UUID": "com.unotakashi.pulsarmouse.key",
+      "Name": "Mouse Settings & Battery (key)",
+      "Tooltip": "A mouse setting and the battery on a key. Press for the next DPI step, polling rate, lift-off or profile, or to switch motion sync, angle snapping or ripple.",
+      "Icon": "static/img/icon-key.png",
+      "States": [
+        {
+          "Image": "static/img/key.png"
+        }
+      ],
+      "Controllers": [
+        "Keypad"
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": true,
+      "PropertyInspectorPath": "propertyInspector/key.html"
+    }
+  ]
+}

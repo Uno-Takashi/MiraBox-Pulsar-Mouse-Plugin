@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <title>Pulsar Mouse (knob)</title>
+  <link rel="stylesheet" href="pi.css" />
+</head>
+
+<body>
+  <div class="row">
+    <label for="device">Device</label>
+    <select id="device" data-setting="device" data-default="">
+      <option value="">First device found</option>
+    </select>
+    <button type="button" id="rescan" title="Look for devices again">&#x21bb;</button>
+  </div>
+  <div class="row">
+    <label for="control">Knob</label>
+    <select id="control" data-setting="control" data-default="dpi">
+      <option value="dpi">DPI step</option>
+      <option value="polling">Polling rate</option>
+      <option value="lod">Lift-off distance</option>
+      <option value="profile">Profile</option>
+      <option value="debounce">Debounce time</option>
+      <option value="sleep">Sleep timer</option>
+      <option value="low_power">Low-power threshold</option>
+    </select>
+  </div>
+  <div class="row">
+    <label for="label">Label</label>
+    <select id="label" data-setting="label" data-default="model">
+      <option value="model">Mouse model (e.g. X2H V3)</option>
+      <option value="mouse">"Mouse"</option>
+    </select>
+  </div>
+  <div class="help">
+    <p>Turn: the next / previous value of the setting (stops at the first and last value). Only the values
+      the mouse and its dongle or cable take are offered.</p>
+    <p>Press: read the mouse again.</p>
+    <p>While the mouse sleeps, the last reading stays on screen.</p>
+  </div>
+  <script src="pi.js"></script>
+</body>
+
+</html>

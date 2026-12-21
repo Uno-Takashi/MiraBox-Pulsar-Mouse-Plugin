@@ -1,0 +1,156 @@
+"""Package release files into dist/.
+
+    uv run python scripts/package.py plugin [--win dist/PulsarMouse.exe] [--mac dist/PulsarMouse] [--require-all]
+    uv run python scripts/package.py cli --binary dist/pulsar-mouse --platform linux-x86_64
+    add --check-tag vX.Y.Z to either to fail unless the tag matches the project version
+
+plugin -> com.unotakashi.pulsarmouse.sdPlugin.zip: the plugin folder (manifest, property inspector, images) with
+          the Windows exe (CodePathWin) and/or the macOS binary (CodePathMac) inside, ready to unpack into Stream
+          Dock's plugins folder. --require-all (releases) fails unless both binaries are given.
+cli    -> pulsar-mouse-<version>-<platform>.zip (Windows) or .tar.gz (Linux, macOS): the command line with
+          README, LICENSE and THIRD_PARTY_NOTICES; on Linux also the udev rule.
+
+The project version must agree in pyproject.toml, the manifest and src/pulsar_mouse/_version.py.
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import re
+import sys
+import tarfile
+import tomllib
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PLUGIN = "com.unotakashi.pulsarmouse.sdPlugin"
+WIN_EXE = "PulsarMouse.exe"
+MAC_BIN = "PulsarMouse"
+UDEV_RULE = ROOT / "packaging" / "linux" / "70-pulsar-mouse.rules"
+CLI_README = """pulsar-mouse {version} ({platform})
+
+The command line of Pulsar Mouse Controller: read and change the settings of a Pulsar mouse
+behind its USB dongle or on its cable. No vendor software needed.
+
+    pulsar-mouse list
+    pulsar-mouse status
+    pulsar-mouse set polling 1000
+    pulsar-mouse --help
+
+Documentation: https://github.com/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin#command-line
+"""
+LINUX_NOTE = """
+Linux: to use the dongle without root, install the udev rule once and replug the dongle:
+
+    sudo cp 70-pulsar-mouse.rules /etc/udev/rules.d/
+    sudo udevadm control --reload-rules && sudo udevadm trigger
+"""
+
+
+def versions(root: Path = ROOT) -> dict[str, str]:
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    manifest = json.loads((root / PLUGIN / "manifest.json").read_text(encoding="utf-8"))["Version"]
+    found = {"pyproject.toml": project, "manifest.json": manifest}
+    version_file = root / "src" / "pulsar_mouse" / "_version.py"
+    if version_file.exists():
+        match = re.search(r'^(?:__version__|VERSION)\s*=\s*"([^"]+)"', version_file.read_text(encoding="utf-8"), re.M)
+        found["_version.py"] = match.group(1) if match else "?"
+    return found
+
+
+def check_version(tag: str | None, root: Path = ROOT) -> str:
+    """The project version; raises SystemExit when the files disagree or the tag does not match."""
+    found = versions(root)
+    if len(set(found.values())) != 1:
+        raise SystemExit(f"version mismatch: {found}")
+    version = found["pyproject.toml"]
+    if tag and tag.removeprefix("v") != version:
+        raise SystemExit(f"tag {tag} does not match version {version}")
+    return version
+
+
+def package_plugin(win: Path | None, mac: Path | None, out: Path, require_all: bool, root: Path = ROOT) -> Path:
+    binaries = {WIN_EXE: win, MAC_BIN: mac}
+    for path in binaries.values():
+        if path is not None and not path.exists():
+            raise SystemExit(f"{path} not found: build it first")
+    if require_all and not all(binaries.values()):
+        raise SystemExit("a release needs both the Windows exe (--win) and the macOS binary (--mac)")
+    if not any(binaries.values()):
+        raise SystemExit("give --win and/or --mac")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    folder = root / PLUGIN
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for path in sorted(folder.rglob("*")):
+            if path.is_file() and "logs" not in path.relative_to(folder).parts:
+                z.write(path, f"{PLUGIN}/{path.relative_to(folder).as_posix()}")
+        for name, path in binaries.items():
+            if path is not None:
+                info = zipfile.ZipInfo(f"{PLUGIN}/{name}")
+                info.external_attr = 0o755 << 16  # keep the macOS binary executable after unzipping
+                info.compress_type = zipfile.ZIP_DEFLATED
+                z.writestr(info, path.read_bytes())
+    return out
+
+
+def package_cli(binary: Path, platform: str, out_dir: Path, version: str, root: Path = ROOT) -> Path:
+    if not binary.exists():
+        raise SystemExit(f"{binary} not found: build it first (uv run pyinstaller --noconfirm cli.spec)")
+    windows = platform.startswith("windows")
+    folder = f"pulsar-mouse-{version}-{platform}"
+    linux = platform.startswith("linux")
+    readme = CLI_README.format(version=version, platform=platform) + (LINUX_NOTE if linux else "")
+    files: list[tuple[str, bytes, int]] = [
+        (f"{folder}/{binary.name}", binary.read_bytes(), 0o755),
+        (f"{folder}/README.txt", readme.encode(), 0o644),
+        (f"{folder}/LICENSE", (root / "LICENSE").read_bytes(), 0o644),
+        (f"{folder}/THIRD_PARTY_NOTICES.md", (root / "THIRD_PARTY_NOTICES.md").read_bytes(), 0o644),
+    ]
+    if linux:
+        files.append((f"{folder}/{UDEV_RULE.name}", (root / UDEV_RULE.relative_to(ROOT)).read_bytes(), 0o644))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if windows:
+        out = out_dir / f"{folder}.zip"
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            for name, data, _ in files:
+                z.writestr(name, data)
+    else:
+        out = out_dir / f"{folder}.tar.gz"
+        with tarfile.open(out, "w:gz") as tar:
+            for name, data, mode in files:
+                info = tarfile.TarInfo(name)
+                info.size, info.mode = len(data), mode
+                tar.addfile(info, io.BytesIO(data))
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="what", required=True)
+    plugin = sub.add_parser("plugin", help="the Stream Dock plugin zip")
+    plugin.add_argument("--win", type=Path, help=f"the Windows {WIN_EXE}")
+    plugin.add_argument("--mac", type=Path, help=f"the macOS {MAC_BIN}")
+    plugin.add_argument("--require-all", action="store_true", help="fail unless both binaries are given")
+    plugin.add_argument("--out", type=Path, default=ROOT / "dist" / f"{PLUGIN}.zip")
+    cli = sub.add_parser("cli", help="a command line archive")
+    cli.add_argument("--binary", type=Path, required=True)
+    cli.add_argument("--platform", required=True, help="e.g. windows-x86_64, macos-arm64, linux-x86_64")
+    cli.add_argument("--out-dir", type=Path, default=ROOT / "dist")
+    for p in (plugin, cli):
+        p.add_argument("--check-tag", help="a release tag such as v0.1.0")
+    args = ap.parse_args(argv)
+
+    version = check_version(args.check_tag)
+    if args.what == "plugin":
+        out = package_plugin(args.win, args.mac, args.out, args.require_all)
+    else:
+        out = package_cli(args.binary, args.platform, args.out_dir, version)
+    print(f"wrote {out} ({out.stat().st_size // 1024} KiB), version {version}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

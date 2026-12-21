@@ -1,0 +1,10 @@
+# Pulsar mice and dongles (USB vendor 3710): let the user at the seat open them, for pulsar-mouse (hidapi).
+#
+# Install, then unplug and replug the dongle (or the mouse's cable):
+#   sudo cp 70-pulsar-mouse.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#
+# "uaccess" gives the logged-in user access through systemd-logind (no group, no world-writable node).
+# hidraw: the hidraw backend of hidapi; usb: its libusb backend.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3710", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="3710", TAG+="uaccess"
