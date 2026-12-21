@@ -9,6 +9,13 @@ on:
 permissions: {}
 
 jobs:
+  test:
+    name: Test
+    # The same lint, tests and image check as CI, on the tagged commit: nothing is published without them.
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+
   build:
     name: Build
     permissions:
@@ -19,7 +26,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: build
+    needs: [test, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write       # create the release

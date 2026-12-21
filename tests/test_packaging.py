@@ -120,3 +120,41 @@ def test_main_entry(tmp_path, binaries, capsys):
     out = tmp_path / "plugin.zip"
     assert package.main(["plugin", "--win", str(win), "--mac", str(mac), "--require-all", "--out", str(out)]) == 0
     assert out.exists() and "wrote" in capsys.readouterr().out
+
+
+def test_every_archive_carries_the_license_and_the_notices(tmp_path, binaries):
+    win, mac = binaries
+    with zipfile.ZipFile(package.package_plugin(win, mac, tmp_path / "p.zip", require_all=True)) as z:
+        names = set(z.namelist())
+        assert {f"{package.PLUGIN}/LICENSE", f"{package.PLUGIN}/THIRD_PARTY_NOTICES.md"} <= names
+        assert z.read(f"{package.PLUGIN}/LICENSE") == (ROOT / "LICENSE").read_bytes()
+    for platform, name in (("linux-x86_64", "pulsar-mouse"), ("windows-x86_64", "pulsar-mouse.exe")):
+        binary = tmp_path / name
+        binary.write_bytes(b"cli")
+        out = package.package_cli(binary, platform, tmp_path / platform, "1.2.3")
+        folder = f"pulsar-mouse-1.2.3-{platform}"
+        if out.suffix == ".zip":
+            with zipfile.ZipFile(out) as z:
+                names = set(z.namelist())
+        else:
+            with tarfile.open(out) as tar:
+                names = set(tar.getnames())
+        assert {f"{folder}/LICENSE", f"{folder}/THIRD_PARTY_NOTICES.md"} <= names
+
+
+def test_the_notices_name_what_the_binaries_bundle():
+    notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    for bundled in (
+        "MiraboxSpace",
+        "Pillow",
+        "websocket-client",
+        "Apache-2.0",
+        "hidapi",
+        "libusb",
+        "libudev",
+        "LGPL-2.1",
+        "OpenSSL",
+        "PyInstaller",
+        "Python Software Foundation",
+    ):
+        assert bundled in notices, bundled

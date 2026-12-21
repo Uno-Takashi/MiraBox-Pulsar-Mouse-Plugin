@@ -367,3 +367,73 @@ def test_registry_defaults_and_start_thread():
     done = threading.Event()
     start_thread(done.set)
     assert done.wait(2)
+
+
+def test_a_failing_subscriber_does_not_stop_the_writer_or_the_polling(rig):
+    """A subscriber that raises (setImage on a closed socket) must not leave the writer marked as running."""
+    m = rig.registry.monitor("")
+    calls = []
+
+    def failing(view):
+        calls.append(view)
+        if len(calls) == 3:  # the request's publish
+            raise RuntimeError("send failed")
+
+    m.subscribe("a", failing, rig.scheduler)
+    rig.run()
+    assert m.move("step", +1)
+    rig.run()
+    assert rig.writes(0x05, 0x01) == [3] and not m._writing
+    assert any(kind == "error" and "send failed" in line for kind, line in rig.log.lines)
+    m.refresh()
+    rig.run()
+    assert m.view().settings.active_step == 3  # polling goes on
+    assert m.move("step", +1)
+    rig.run()
+    assert rig.writes(0x05, 0x01) == [3, 4]
+
+
+def test_a_failing_result_callback_is_logged(rig):
+    m, _ = rig.watch()
+
+    def broken(ok):
+        raise RuntimeError("alert failed")
+
+    assert m.move("step", +1, on_result=broken)
+    rig.run()
+    assert not m._writing and rig.log.lines[-1][0] == "error" and "alert failed" in rig.log.lines[-1][1]
+
+
+def test_the_writer_is_never_left_marked_as_running(rig):
+    m, _ = rig.watch()
+
+    class Exploding:
+        def info(self, message):
+            raise SystemError("the log is gone")
+
+        warning = error = info
+
+    m._log = Exploding()
+    m.move("step", +1)
+    with pytest.raises(SystemError):
+        rig.run()
+    assert not m._writing
+
+
+def test_a_poll_that_read_before_a_change_does_not_overwrite_its_read_back(rig):
+    m, _ = rig.watch()
+    original = m._read
+    raced = []
+
+    def read():
+        reading = original()  # the poll reads step 2...
+        if not raced:
+            raced.append(True)
+            m.request("step", 3)  # ...then a change is asked for and written before the poll stores
+            rig.jobs.pop()()
+        return reading
+
+    m._read = read
+    m.refresh()
+    rig.run()
+    assert m.view().settings.active_step == 3

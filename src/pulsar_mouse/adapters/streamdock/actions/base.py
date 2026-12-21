@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 
 from PIL import Image
@@ -28,6 +29,7 @@ class MouseAction(Action):
         self.monitor: MouseMonitor = registry.monitor(self.device_setting)
         self._image: str | None = None
         self._view = View()
+        self._show_lock = threading.Lock()  # views arrive on the monitor's poller and writer threads
 
     @property
     def device_setting(self) -> str:
@@ -75,11 +77,15 @@ class MouseAction(Action):
         self.send_to_property_inspector({"devices": listed})
 
     def show(self, view: View) -> None:
-        self._view = view
-        url = image_url(type(self).draw, view, self.shown(), self.settings.get("label"))
-        if url != self._image:  # only send what changed
-            self.set_image(url)
-            self._image = url
+        """Draw and send the picture, one at a time, always from the latest view of the followed monitor (a view
+        handed in by a slower thread may already be older)."""
+        with self._show_lock:
+            view = self.monitor.view()
+            self._view = view
+            url = image_url(type(self).draw, view, self.shown(), self.settings.get("label"))
+            if url != self._image:  # only send what changed
+                self.set_image(url)
+                self._image = url
 
     def _result(self, ok: bool) -> None:
         if not ok:

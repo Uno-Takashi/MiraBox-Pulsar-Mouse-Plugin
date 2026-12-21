@@ -219,3 +219,24 @@ def test_log_folder_next_to_the_executable(monkeypatch, tmp_path):
     assert logger_module._log_dir() == str(tmp_path / "logs")
     monkeypatch.delattr(sys, "frozen")
     assert logger_module._log_dir().endswith("logs")
+
+
+def test_the_plugin_knows_when_the_connection_ended(monkeypatch):
+    """A refused or closed connection ends run_forever, whether or not on_close was called."""
+    import websocket
+
+    monkeypatch.setattr(websocket.WebSocketApp, "run_forever", lambda self: None)  # refused at once
+    plugin = Plugin(0, "uuid", "registerPlugin", lambda *a: None, connect=True)
+    assert plugin.stopped.wait(2)
+
+
+def test_on_close_is_set_before_connecting(monkeypatch):
+    import websocket
+
+    seen = []
+    monkeypatch.setattr(websocket.WebSocketApp, "run_forever", lambda self: seen.append(self.on_close))
+    plugin = Plugin(0, "uuid", "registerPlugin", lambda *a: None, connect=True)
+    assert plugin.stopped.wait(2) and seen and seen[0] is not None
+    other = Plugin(0, "uuid", "registerPlugin", lambda *a: None, connect=False)
+    other.ws.on_close(other.ws, 1000, "bye")
+    assert other.stopped.is_set()

@@ -187,7 +187,7 @@ lod: 0.7 mm
 | `pulsar-mouse list [--json]` | the connected dongles and cabled mice (id, name, connection) |
 | `pulsar-mouse status [--device ID] [--profile N] [--json]` | battery, charging, profile, DPI steps, polling rate, lift-off, motion sync, angle snapping, ripple, debounce, sleep timer, low-power threshold, LED, the 8K dongle's LED |
 | `pulsar-mouse set [--device ID] <setting> <value>` | one setting, checked against the mouse and its connection, written and read back |
-| `pulsar-mouse --simulator ...` | the same on a simulated mouse (also `PULSAR_MOUSE_SIMULATOR=1`, or `=multi` for several) |
+| `pulsar-mouse --simulator ...` | the same on a simulated mouse (also `PULSAR_MOUSE_SIMULATOR=1`, or `=multi` for several; other values mean the real devices) |
 | `pulsar-mouse --version` | the version |
 
 Settings for `set`: `dpi-step`, `profile`, `dpi` (`--step N`), `dpi-steps 400,800,1600` (`--active N`),

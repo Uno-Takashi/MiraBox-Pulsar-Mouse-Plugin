@@ -695,3 +695,31 @@ def test_session_wait_busy_uses_the_backend_timing():
     with g.session(g.discover()[0]) as s:
         s.wait_busy()  # 0 s on the simulator
         assert s.transport.busy_retry_delay == 0
+
+
+def test_only_a_discovered_interface_is_opened():
+    """DeviceInfo is public: a device built by hand must not make the gateway open any HID path."""
+    from pulsar_mouse.domain.devices import DeviceInfo
+    from pulsar_mouse.domain.link import Link
+
+    bus = SimulatedBus.single()
+    gateway = HidGateway(bus)
+    dongle = bus.dongle
+    forged = [
+        DeviceInfo("a", dongle.paths[0], Link(0x5402, 0x3403)),  # interface 0 of a dongle
+        DeviceInfo("b", dongle.path, Link(0x5404, 0x3403)),  # a known path with another PID
+        DeviceInfo("c", b"elsewhere", Link(0x5402, 0x3403)),
+    ]
+    for info in forged:
+        with pytest.raises(NotSupported, match="not a device interface discovery found"):
+            with gateway.session(info):
+                pass  # pragma: no cover - never reached
+    # discovery ran again and asked the dongle who is paired (01/84, on interface 3); nothing else was sent or opened
+    assert 0 not in dongle.opened_interfaces and all((f[1], f[2]) == (0x01, 0x84) for f in bus.sent)
+
+
+def test_a_device_found_by_another_gateway_is_checked_again():
+    bus = SimulatedBus.single()
+    [info] = HidGateway(bus).discover()
+    with HidGateway(bus).session(info) as session:
+        assert session.read_battery().percent == 64

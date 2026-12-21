@@ -24,8 +24,9 @@ uv run python scripts/screenshots.py        # regenerate docs/images
 
 Building: `uv run pyinstaller --noconfirm main.spec` (the plugin, on Windows or macOS; then `scripts/exe_smoke.py`
 and `scripts/package.py plugin`) and `uv run pyinstaller --noconfirm cli.spec` (the command line, on Windows, macOS
-or Linux; then `scripts/cli_smoke.py` and `scripts/package.py cli`). CI builds all of them on every push
-(`.github/workflows/build.yml`); a `v*` tag publishes a release (`release.yml`).
+or Linux; then `scripts/cli_smoke.py` and `scripts/package.py cli`). CI runs the checks (`.github/workflows/test.yml`)
+and builds all of them (`build.yml`) on every push; a `v*` tag runs both again and then publishes a release
+(`release.yml`).
 
 Environment: `.devcontainer/` (simulated mouse, no USB in the container). Periodic maintenance:
 `.claude/skills/maintenance/SKILL.md` (`/maintenance`). Publishing a version: `.claude/skills/release/SKILL.md`

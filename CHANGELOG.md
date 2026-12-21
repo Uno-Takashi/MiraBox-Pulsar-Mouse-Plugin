@@ -11,6 +11,23 @@ All notable changes to this project are documented here. The format follows
 - The project is now called Pulsar Mouse Plugin (the name Stream Dock shows in its plugin list), and the
   repository moved to [Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin](https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin)
   (old links redirect). The plugin and action UUIDs are unchanged, so placed knobs and keys keep their settings.
+- `pulsar-mouse list --json` exits with 3 when no device is found, like `pulsar-mouse list`.
+- `PULSAR_MOUSE_SIMULATOR` turns the simulator on only for `1` or `multi`; other values (`0`, `false`) mean the
+  real devices. `--simulator` always simulates.
+- The plugin zip now carries `LICENSE` and `THIRD_PARTY_NOTICES.md`, and the notices list the libraries the
+  binaries bundle (Python, Pillow and its libraries, websocket-client, hidapi, OpenSSL, and libusb / libudev on
+  Linux) with their licences.
+
+### Fixed
+
+- The plugin no longer keeps running when MiraBox Stream Dock refuses or drops its connection right at start.
+- A key or knob whose picture could not be sent (a closed connection) no longer stops later changes from being
+  written and the 30-second reads from showing.
+- A reading that began before a change no longer briefly shows the old value after the change, and an older
+  picture can no longer be sent after a newer one.
+- The library opens only a device interface that its discovery found (vendor 3710, a PID of the model table,
+  interface 3), also for a `DeviceInfo` made by hand.
+- A release now runs the same lint, tests and image check as CI on the tagged commit before it publishes.
 
 ## [0.1.0] - 2026-12-22
 

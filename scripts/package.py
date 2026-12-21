@@ -5,8 +5,9 @@
     add --check-tag vX.Y.Z to either to fail unless the tag matches the project version
 
 plugin -> com.unotakashi.pulsarmouse.sdPlugin.zip: the plugin folder (manifest, property inspector, images) with
-          the Windows exe (CodePathWin) and/or the macOS binary (CodePathMac) inside, ready to unpack into Stream
-          Dock's plugins folder. --require-all (releases) fails unless both binaries are given.
+          the Windows exe (CodePathWin) and/or the macOS binary (CodePathMac), LICENSE and THIRD_PARTY_NOTICES.md
+          inside, ready to unpack into Stream Dock's plugins folder. --require-all (releases) fails unless both binaries
+          are given.
 cli    -> pulsar-mouse-<version>-<platform>.zip (Windows) or .tar.gz (Linux, macOS): the command line with
           README, LICENSE and THIRD_PARTY_NOTICES; on Linux also the udev rule.
 
@@ -30,6 +31,7 @@ PLUGIN = "com.unotakashi.pulsarmouse.sdPlugin"
 WIN_EXE = "PulsarMouse.exe"
 MAC_BIN = "PulsarMouse"
 UDEV_RULE = ROOT / "packaging" / "linux" / "70-pulsar-mouse.rules"
+LICENSE_FILES = ("LICENSE", "THIRD_PARTY_NOTICES.md")
 CLI_README = """pulsar-mouse {version} ({platform})
 
 The command line of Pulsar Mouse Plugin: read and change the settings of a Pulsar mouse
@@ -87,6 +89,8 @@ def package_plugin(win: Path | None, mac: Path | None, out: Path, require_all: b
         for path in sorted(folder.rglob("*")):
             if path.is_file() and "logs" not in path.relative_to(folder).parts:
                 z.write(path, f"{PLUGIN}/{path.relative_to(folder).as_posix()}")
+        for name in LICENSE_FILES:  # the binaries bundle third-party code: its licences travel with them
+            z.write(root / name, f"{PLUGIN}/{name}")
         for name, path in binaries.items():
             if path is not None:
                 info = zipfile.ZipInfo(f"{PLUGIN}/{name}")
@@ -106,8 +110,7 @@ def package_cli(binary: Path, platform: str, out_dir: Path, version: str, root: 
     files: list[tuple[str, bytes, int]] = [
         (f"{folder}/{binary.name}", binary.read_bytes(), 0o755),
         (f"{folder}/README.txt", readme.encode(), 0o644),
-        (f"{folder}/LICENSE", (root / "LICENSE").read_bytes(), 0o644),
-        (f"{folder}/THIRD_PARTY_NOTICES.md", (root / "THIRD_PARTY_NOTICES.md").read_bytes(), 0o644),
+        *((f"{folder}/{name}", (root / name).read_bytes(), 0o644) for name in LICENSE_FILES),
     ]
     if linux:
         files.append((f"{folder}/{UDEV_RULE.name}", (root / UDEV_RULE.relative_to(ROOT)).read_bytes(), 0o644))

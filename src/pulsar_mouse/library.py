@@ -14,14 +14,16 @@ from .application.mouse import Mouse
 from .application.use_cases import find_device
 from .domain.devices import DeviceInfo
 
-# "1" = one 1K dongle with an X2H V3, "multi" = several devices (see adapters.simulator.scenarios).
+# "1" = one 1K dongle with an X2H V3, "multi" = several devices (see adapters.simulator.scenarios). Any other value
+# ("0", "false", ...) means the real devices.
 SIMULATOR_ENV = "PULSAR_MOUSE_SIMULATOR"
+SCENARIOS = ("1", "multi")
 
 
 def default_backend(environ: Mapping[str, str] | None = None) -> HidBackend:
     """hidapi, or the shared simulated bus when PULSAR_MOUSE_SIMULATOR is set."""
-    scenario = (os.environ if environ is None else environ).get(SIMULATOR_ENV)
-    if scenario:
+    scenario = (os.environ if environ is None else environ).get(SIMULATOR_ENV, "").strip().lower()
+    if scenario in SCENARIOS:
         from .adapters.simulator import shared_bus
 
         return shared_bus(scenario)

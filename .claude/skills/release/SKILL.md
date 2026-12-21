@@ -80,7 +80,7 @@ git tag -a <T> -m "<T>"
 git push origin <T>
 ```
 
-This starts `.github/workflows/release.yml`: it calls `build.yml` with the tag (builds and smoke-tests the plugin on
+This starts `.github/workflows/release.yml`: it runs `test.yml` (lint, tests, images) and calls `build.yml` with the tag (builds and smoke-tests the plugin on
 Windows and macOS and the command line on Windows, macOS and Linux, checks the tag against the versions, assembles
 the plugin zip and `SHA256SUMS.txt`), then attests build provenance and publishes the release with the CHANGELOG
 section as notes. If any build fails, nothing is published.

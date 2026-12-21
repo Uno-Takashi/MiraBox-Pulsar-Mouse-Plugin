@@ -109,7 +109,8 @@ the domain or the application imports hid, PIL or websocket, when `render` impor
 Set `PULSAR_MOUSE_SIMULATOR=1` and the plugin (and the library, and the command line) talks to the simulator
 (one 1K dongle with an X2H V3) instead of USB; `PULSAR_MOUSE_SIMULATOR=multi` simulates a desk with several
 devices (an X2H V3 on a 1K dongle, an Xlite v4 on an 8K dongle with the status LED, an X2 V3 on its cable
-with its dongle plugged in too, and an Xlite V3 Wired). This works on any OS, also inside Stream Dock, which
+with its dongle plugged in too, and an Xlite V3 Wired). Only these two values turn the simulator on (any other,
+such as `0`, means the real devices), and the command line's `--simulator` always simulates. This works on any OS, also inside Stream Dock, which
 is handy to try the pictures, the device list and the controls without a mouse. The end-to-end test
 (`tests/e2e/test_e2e.py`) starts `main.py` that way against a fake Stream Dock.
 
@@ -209,8 +210,8 @@ Run both after changing `src/pulsar_mouse/adapters/render/` and commit the resul
    `src/pulsar_mouse/_version.py` (and `uv lock`; `tests/test_versions.py` checks they agree), and add a
    section to `CHANGELOG.md` (`## [x.y.z] - YYYY-MM-DD`).
 2. Commit, then tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
-3. The release workflow (`release.yml`, which calls `build.yml`) builds and tests the plugin binaries on Windows
-   and macOS and the command line on Windows, macOS and Linux, checks that the tag matches the versions,
+3. The release workflow (`release.yml`) runs the same lint, tests and image check as CI on the tagged commit
+   (`test.yml`), and (`build.yml`) builds and tests the plugin binaries on Windows and macOS and the command line on Windows, macOS and Linux, checks that the tag matches the versions,
    assembles the plugin zip, and publishes a GitHub release with the files, `SHA256SUMS.txt` and build provenance
    attestations, using the CHANGELOG section as the notes.
 4. Check the release: the five files are there, `sha256sum -c SHA256SUMS.txt` passes on a download, and

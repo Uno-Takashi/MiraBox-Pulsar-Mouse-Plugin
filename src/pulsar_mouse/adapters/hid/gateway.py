@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from typing import Any, Protocol
 
 from ...domain.devices import DeviceInfo, FoundDevice, build_devices
-from ...domain.errors import MouseAsleep, NoDongle
+from ...domain.errors import MouseAsleep, NoDongle, NotSupported
 from ...domain.link import Link, identify
 from ...domain.models import INTERFACE, MATCH_PIDS, VID, dongle_kind
 from ...domain.settings import Battery, Settings
@@ -96,6 +96,7 @@ class HidGateway:
     def __init__(self, backend: HidBackend):
         self.backend = backend
         self.timing = {**DEFAULT_TIMING, **getattr(backend, "timing", {})}
+        self._allowed: dict[bytes, int] = {}  # path -> USB PID of the interfaces the last discovery found
 
     def discover(self) -> list[DeviceInfo]:
         """Every Pulsar dongle and cabled mouse plugged in, identified, merged and in a stable order.
@@ -123,6 +124,7 @@ class HidGateway:
                 found.append(FoundDevice(path, link, e.get("serial_number") or "", e.get("product_string") or ""))
             if failures and not found:
                 raise NoDongle(failures[0])
+            self._allowed = {f.address: f.link.link_pid for f in found}
         return build_devices(found)
 
     def _identify_dongle(self, path: bytes, pid: int) -> Link:
@@ -138,7 +140,15 @@ class HidGateway:
 
     @contextmanager
     def session(self, device: DeviceInfo) -> Iterator[HidSession]:
-        """Open the device, ask who is there (01/84), and hold the lock while the caller talks to it."""
+        """Open the device, ask who is there (01/84), and hold the lock while the caller talks to it.
+
+        Only an interface that discovery found (vendor 3710, a PID of the model table, interface 3) is opened: a
+        `DeviceInfo` made by hand, or found by another gateway, is checked against a fresh discovery first.
+        """
+        if self._allowed.get(device.address) != device.link.link_pid:
+            self.discover()
+            if self._allowed.get(device.address) != device.link.link_pid:
+                raise NotSupported(f"{device.name}: not a device interface discovery found")
         with lock:
             dev = _wrap(lambda: self.backend.open(device.address), "cannot open the device")
             try:
