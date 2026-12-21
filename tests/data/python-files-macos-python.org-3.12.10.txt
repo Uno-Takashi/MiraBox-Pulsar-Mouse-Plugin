@@ -1,7 +1,8 @@
-# Files of the python.org framework build of CPython 3.12.10 (the interpreter of CI's macOS build) that the
-# plugin and the command line bundle, relative to sys.base_prefix (Python.framework/Versions/3.12): kind <TAB>
-# path. The framework library, Info.plist, the OpenSSL libraries and the first 35 extensions are the files CI's
-# licence step listed (run 50912818129); the last 14 extensions are the ones the plugin always bundles.
+# Files of the python.org framework build of CPython 3.12.10 that the plugin and the command line bundle, relative
+# to sys.base_prefix (Python.framework/Versions/3.12): kind <TAB> path. Not a CI case since .python-version pins
+# uv's 3.12.16 (a Mac with python.org's installer). The framework library, Info.plist, the OpenSSL libraries and the
+# first 35 extensions are the files CI's licence step listed when its macOS leg still used this interpreter (run
+# 50912818129); the last 14 extensions are the ones the plugin always bundles.
 BINARY	Python
 DATA	Resources/Info.plist
 BINARY	lib/libcrypto.3.dylib

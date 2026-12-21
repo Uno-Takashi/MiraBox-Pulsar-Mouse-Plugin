@@ -452,15 +452,43 @@ def test_the_real_linux_build_with_uvs_cpython_3_12_16(tmp_path):
     """CI's Linux leg: 31 standard modules ship as separate files in lib-dynload; all are Python's own."""
     build = real_build(tmp_path, "python-files-linux-cpython-3.12.16.txt")
     found = by_name(licenses.collect([build], windows=False, builtins=CPYTHON_3_12_16_BUILTINS))
-    assert {"Python", "HACL*", "XZ Utils (liblzma)", "bzip2"} <= set(found)
+    assert set(found) == PYTHON_PARTS
     assert "_md5" in next(iter(found["HACL*"].bundled)) and "SQLite" not in found
 
 
-def test_the_real_macos_build_with_the_python_org_framework_3_12_10(tmp_path):
-    """CI's macOS leg: the framework library, its Info.plist and OpenSSL libraries, and lib-dynload extensions."""
+def test_a_mac_build_with_the_python_org_framework_3_12_10(tmp_path):
+    """Not a CI case: building on a Mac with python.org's installer (CI used its 3.12.10 before .python-version pinned
+    uv's 3.12.16). The framework library, its Info.plist and OpenSSL libraries, and lib-dynload extensions."""
     build = real_build(tmp_path, "python-files-macos-python.org-3.12.10.txt")
     found = by_name(licenses.collect([build], windows=False, builtins=("_abc", "posix", "sys")))
     assert {"Python", "HACL*", "XZ Utils (liblzma)", "bzip2"} <= set(found)
+
+
+CPYTHON_3_12_16_WINDOWS_BUILTINS = (  # sys.builtin_module_names of uv's CPython 3.12.16 (Windows)
+    "_abc _ast _bisect _blake2 _codecs _codecs_cn _codecs_hk _codecs_iso2022 _codecs_jp _codecs_kr _codecs_tw "
+    "_collections _contextvars _csv _datetime _functools _heapq _imp _io _json _locale _lsprof _md5 _multibytecodec "
+    "_opcode _operator _pickle _random _sha1 _sha2 _sha3 _signal _sre _stat _statistics _string _struct _symtable "
+    "_thread _tokenize _tracemalloc _typing _warnings _weakref _winapi _xxinterpchannels _xxsubinterpreters array "
+    "atexit audioop binascii builtins cmath errno faulthandler gc itertools marshal math mmap msvcrt nt sys time "
+    "winreg xxsubtype zlib"
+).split()
+# what CI's licence files list for Python (and the bootloader every build has)
+PYTHON_PARTS = {"Python", "HACL*", "XZ Utils (liblzma)", "bzip2", "PyInstaller bootloader and run-time"}
+
+
+def test_the_real_windows_build_of_ci_with_uvs_cpython_3_12_16(tmp_path):
+    """CI's Windows leg: the files of Python's installation in the binaries run 50919215280 built."""
+    build = real_build(tmp_path, "python-files-windows-cpython-3.12.16.txt")
+    found = by_name(licenses.collect([build], windows=True, builtins=CPYTHON_3_12_16_WINDOWS_BUILTINS))
+    assert set(found) == PYTHON_PARTS
+    assert "_md5" in next(iter(found["HACL*"].bundled))  # built in on Windows
+
+
+def test_the_real_macos_build_of_ci_with_uvs_cpython_3_12_16(tmp_path):
+    """CI's macOS leg: the files of Python's installation in the binaries run 50919215280 built."""
+    build = real_build(tmp_path, "python-files-macos-cpython-3.12.16.txt")
+    found = by_name(licenses.collect([build], windows=False, builtins=("_abc", "posix", "sys")))
+    assert set(found) == PYTHON_PARTS
 
 
 def test_standard_modules_that_link_code_without_a_text_here_are_refused(tmp_path):
