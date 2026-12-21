@@ -9,8 +9,10 @@ dongles, polling rates, lift-off encodings), `Sources/Diagnostics.swift` (the fi
 
 **Checked** below means read on a real Pulsar X2H V3 (PID `0x3403`) behind a 1K dongle (`3710:5402`) by this
 project, with the values seen. XliteMouseControl tested its writes on an Xlite v4; this project has tested
-the active DPI step write (`05/01/02`) on the X2H V3. Every other write is implemented from the source and the
-simulator only (see [Untested on hardware](#untested-on-hardware)).
+four writes on the X2H V3 from the Stream Dock knob, each read back afterwards: the active DPI step
+(`05/01/02`), the polling rate (`01/09/02`), the debounce time (`04/03/03`) and the low-power threshold
+(`08/08/02`). Every other write is implemented from the source and the simulator only (see
+[Untested on hardware](#untested-on-hardware)).
 
 ## Devices and transport
 
@@ -170,12 +172,12 @@ column names the methods of `pulsar_mouse.Mouse`.
 | `05/01/02`, p | `[step]` | `set_active_step` | 1..number of steps; *tested* on the X2H V3 |
 | `02/06/01`, profile byte = new profile | none | `set_active_profile` | 1..profile count |
 | `05/04/21`, p | the DPI table | `set_dpi`, `set_dpi_steps` | 1..6 steps; new values in the model's range and a multiple of its DPI step (values already on the mouse may stay); a step whose X stays keeps its Y; then `05/01/02` sets the active step on its own (the table's byte is not always taken) |
-| `01/09/02` | `[code]` | `set_polling_rate` | a code of the connection (table above) |
+| `01/09/02` | `[code]` | `set_polling_rate` | a code of the connection (table above); *tested* on the X2H V3 (125-1000 Hz, 1K dongle) |
 | `07/02/03`, p | `[mode, value]` | `set_lift_off` | an encoding of the model's kind (table above) |
 | `07/04/02`, `07/03/02`, `07/05/02` | `[0 or 1]` | `set_angle_snap`, `set_ripple`, `set_motion_sync` | |
-| `04/03/03` | `[ms]` | `set_debounce` | 0..15 ms (Fusion's range); 0..20 on the tested Xlite v4 |
+| `04/03/03` | `[ms]` | `set_debounce` | 0..15 ms (Fusion's range); 0..20 on the tested Xlite v4; *tested* on the X2H V3 (2-5 ms) |
 | `08/05/03` | `[seconds LE]` | `set_sleep_timer` | 30..900 s; battery models only |
-| `08/08/02` | `[percent]` | `set_low_power` | 0..100; battery models only |
+| `08/08/02` | `[percent]` | `set_low_power` | 0..100; battery models only; *tested* on the X2H V3 (10 -> 15 %) |
 | `03/04/0F`, p | `[01, effect, 00, 00, speed]` | `set_led_effect` | effect 0..2, speed 0..100; breathing with speed 0 gets 50; an effect on brightness 0 also sets brightness 128 |
 | `03/03/03`, p | `[01, brightness]` | `set_led_brightness` | 0..255 |
 | `05/05/05`, p | `[stage, R, G, B]` | `set_led_color` | every stage is written, read back, and the ones that did not take are written once more |
@@ -189,6 +191,7 @@ mouse paired) are never written.
 ## Untested on hardware
 
 Implemented from XliteMouseControl and covered by the simulator, but not yet tried by this project on a real
-mouse: every write except the active DPI step, all 8K dongle behaviour (8000 Hz, the status LED), cabled
+mouse: every write except the active DPI step, the polling rate, the debounce time and the low-power
+threshold, all 8K dongle behaviour (8000 Hz, the status LED), cabled
 mice, the wired 14xx models (`mm` lift-off, 26000 DPI, no battery), and the cable / dongle merge.
 Reports are welcome (see CONTRIBUTING.md).

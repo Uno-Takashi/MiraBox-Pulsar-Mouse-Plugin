@@ -57,7 +57,7 @@ installed. Several mice and dongles can be connected at once; each key or knob c
 
 | Mouse | Reading | Changing settings |
 |---|---|---|
-| Pulsar X2H V3 | tested | DPI step tested; the other settings expected (same protocol) |
+| Pulsar X2H V3 | tested | DPI step, polling rate, debounce time and low-power threshold tested; the other settings expected (same protocol) |
 | Pulsar Xlite v4, X2 V3, X2A V3, X3, X3 LHD, Feinmann F01 | expected (same protocol) | expected (same protocol) |
 | Pulsar Xlite V3 Wired, X2 V2 Wired, X2H Wired, X2A Wired (cable only) | expected (same protocol) | expected (same protocol) |
 | Other Pulsar mice (CrazyLight, eS, signature and collab models, the wireless X2 V2 and older) | not supported | never written |
