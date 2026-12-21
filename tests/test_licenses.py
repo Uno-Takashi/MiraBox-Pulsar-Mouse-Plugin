@@ -85,11 +85,8 @@ def test_vendored_native_libraries_get_their_exact_versions_and_texts(tmp_path):
         binaries.append(("libgcc_s.so.1", LIBGCC, "BINARY"))
     found = by_name(licenses.collect([write_tocs(tmp_path / "build", binaries=binaries)]))
     usb = found["libusb"]
-    assert (
-        re.match(r"\d+\.\d+\.\d+ \(AlmaLinux 8\.\d+ build libusbx-\d", usb.version)
-        and usb.licence == "LGPL-2.1-or-later"
-    )
-    vault = "https://vault.almalinux.org/8."
+    assert re.match(r"\d+\.\d+\.\d+ \(AlmaLinux 8 build libusbx-\d", usb.version) and usb.licence == "LGPL-2.1-or-later"
+    vault = "https://vault.almalinux.org/8.10/BaseOS/Source/Packages/libusbx-"
     assert usb.source.startswith("https://github.com/libusb/libusb/releases/tag/v") and vault in usb.source
     assert any("GNU LESSER GENERAL PUBLIC LICENSE" in text for _, text in usb.texts)
     for name, srpm in (
@@ -190,10 +187,12 @@ def test_python_needs_its_licence(monkeypatch, tmp_path):
 def test_native_versions_that_cannot_be_read(tmp_path, monkeypatch):
     lib = tmp_path / "libusb-1.0.so.0"
     lib.write_bytes(b"not a library")
-    assert licenses.native_component(lib).version == "not recorded in the library"
+    dll = tmp_path / "vcruntime140.dll"
+    dll.write_bytes(b"not a PE file")
+    assert licenses.native_component(dll).version == "not recorded in the library"
     uuid = tmp_path / "libuuid-1.so.1"
-    uuid.write_bytes(b"x")
-    assert licenses.native_component(uuid).version == "not recorded in the library"  # no libblkid next to it
+    uuid.write_bytes(b"\0libuuid.so.1.3.0-2.32.1-46.el8.x86_64.debug\0")
+    assert licenses.native_component(uuid).version.startswith("2.32.1 (AlmaLinux 8")  # from the debug link
     assert licenses.scan(lib, rb"systemd (\d+)") == ""
     monkeypatch.setattr(licenses.shutil, "which", lambda name: None)
     assert licenses.system_package_version(lib) == ""
@@ -359,16 +358,50 @@ def test_files_of_the_python_installation():
 def test_the_enterprise_linux_build_of_a_library(tmp_path):
     lib = tmp_path / "libudev-x.so.1.6.11"
     lib.write_bytes(b"\0libudev.so.1.6.11-239-82.el8_10.20.x86_64.debug\0")
-    assert licenses.el_package(lib) == ("239", "82.el8_10.20", "8.10")
+    assert licenses.el_package(lib) == ("239", "82.el8_10.20", "8")
     component = licenses.native_component(lib)
-    assert component.version == "239 (AlmaLinux 8.10 build systemd-239-82.el8_10.20)"
+    assert component.version == "239 (AlmaLinux 8 build systemd-239-82.el8_10.20)"
     assert (
         "https://vault.almalinux.org/8.10/BaseOS/Source/Packages/systemd-239-82.el8_10.20.src.rpm" in component.source
     )
     assert component.source.startswith("https://github.com/systemd/systemd/releases/tag/v239;")
     plain = tmp_path / "libudev-y.so.1"
     plain.write_bytes(b"no debug link")
-    assert licenses.el_package(plain) is None and "vault" not in licenses.native_component(plain).source
+    assert licenses.el_package(plain) is None
+
+
+@pytest.mark.parametrize(
+    ("name", "link", "package"),
+    [
+        ("libusb-1.0-a.so.0", b"libusb-1.0.so.0.2.0-1.0.23-4.el8.x86_64.debug", "libusbx-1.0.23-4.el8.src.rpm"),
+        ("libblkid-b.so.1", b"libblkid.so.1.1.0-2.32.1-46.el8.x86_64.debug", "util-linux-2.32.1-46.el8.src.rpm"),
+        ("libudev-c.so.1", b"libudev.so.1.6.11-239-82.el8.x86_64.debug", "systemd-239-82.el8.src.rpm"),
+        ("libpcre2-8-d.so.0", b"libpcre2-8.so.0.7.1-10.32-3.el8_6.x86_64.debug", "pcre2-10.32-3.el8_6.src.rpm"),
+    ],
+)
+def test_first_release_and_older_update_builds_come_from_the_last_almalinux_8_vault(tmp_path, name, link, package):
+    """A package unchanged since 8.0 ("-4.el8") or last updated in 8.6 ("el8_6"): the 8.10 vault lists it too."""
+    lib = tmp_path / name
+    lib.write_bytes(b"\0" + link + b"\0")
+    component = licenses.native_component(lib)
+    assert component.package["file"] == package
+    assert component.package["repository"] == "https://vault.almalinux.org/8.10/BaseOS/Source/"
+
+
+@pytest.mark.parametrize(
+    ("content", "why"),
+    [
+        (b"no debug link", "names no Enterprise Linux build"),
+        (b"\0libudev.so.1.7.2-252-46.el9_6.x86_64.debug\0", "names an el9 build"),
+        (b"\0libudev.so.1.6.11-239-82.fc28.x86_64.debug\0", "names no Enterprise Linux build"),
+    ],
+)
+def test_an_enterprise_linux_library_without_a_known_build_fails(tmp_path, content, why):
+    """Fail closed: no release goes out without the exact source package of an LGPL library."""
+    lib = tmp_path / "libudev-x.so.1"
+    lib.write_bytes(content)
+    with pytest.raises(licenses.MissingLicence, match=why):
+        licenses.native_component(lib)
 
 
 def test_main_prints_every_problem(tmp_path, capsys):

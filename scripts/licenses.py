@@ -374,10 +374,18 @@ def pcre2_version(path: Path) -> str:
     return buf.value.decode().split()[0]
 
 
+# Where the exact source packages of each Enterprise Linux major version are, by that version. AlmaLinux 8.10 is the
+# last AlmaLinux 8 release; its vault lists the older builds as well (a first release "-4.el8", an "el8_6" update)
+# and signs its metadata with the current AlmaLinux 8 key (the vaults of 8.0 to 8.8 use the key that expired in 2024).
+EL_SOURCES = {"8": "https://vault.almalinux.org/8.10/BaseOS/Source/"}
+
+
 def el_package(path: Path) -> tuple[str, str, str] | None:
-    """(version, release, AlmaLinux release such as "8.10") of an Enterprise Linux build, from its debug link."""
-    m = re.search(rb"\.so[\d.]*-(\d[\w.+]*)-(\d+\.el(\d+)_(\d+)(?:\.\d+)*)\.\w+\.debug", path.read_bytes())
-    return (m[1].decode(), m[2].decode(), f"{m[3].decode()}.{m[4].decode()}") if m else None
+    """(version, release, Enterprise Linux major version) of an Enterprise Linux build, from its debug link.
+
+    The release is "82.el8_10.20" for an update or "4.el8" for a package unchanged since the first release."""
+    m = re.search(rb"\.so[\d.]*-(\d[\w.+]*)-(\d+\.el(\d+)(?:_\d+)?(?:\.\d+)*)\.\w+\.debug", path.read_bytes())
+    return (m[1].decode(), m[2].decode(), m[3].decode()) if m else None
 
 
 def pe_version(path: Path) -> str:
@@ -523,11 +531,18 @@ def native_component(path: Path) -> Component:
             except (OSError, AttributeError):
                 version = ""
             el = el_package(path) if lib.srpm else None
+            if lib.srpm and (el is None or el[2] not in EL_SOURCES):
+                # fail closed: a release must not go out without the exact source of an Enterprise Linux build
+                what = "names no Enterprise Linux build" if el is None else f"names an el{el[2]} build"
+                raise MissingLicence(
+                    f"{path}: {lib.name} comes from an Enterprise Linux package ({lib.srpm}), but its debug link "
+                    f"{what} whose exact source package this release could attach"
+                )
             source = lib.source(version or (el[0] if el else ""))
             package = None
             if el is not None:
                 srpm = f"{lib.srpm}-{el[0]}-{el[1]}.src.rpm"
-                repository = f"https://vault.almalinux.org/{el[2]}/BaseOS/Source/"
+                repository = EL_SOURCES[el[2]]
                 package = {"name": lib.srpm, "version": el[0], "release": el[1], "file": srpm, "repository": repository}
                 version = f"{version or el[0]} (AlmaLinux {el[2]} build {lib.srpm}-{el[0]}-{el[1]})"
                 source += f"; the exact source of this build: {repository}Packages/{srpm} (attached to the release)"
