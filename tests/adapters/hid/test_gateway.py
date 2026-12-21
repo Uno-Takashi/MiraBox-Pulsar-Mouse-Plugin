@@ -706,11 +706,11 @@ def test_only_a_discovered_interface_is_opened():
     gateway = HidGateway(bus)
     dongle = bus.dongle
     forged = [
-        DeviceInfo("a", dongle.paths[0], Link(0x5402, 0x3403)),  # interface 0 of a dongle
-        DeviceInfo("b", dongle.path, Link(0x5404, 0x3403)),  # a known path with another PID
+        (DeviceInfo("a", dongle.paths[0], Link(0x5402, 0x3403)), "does not pass the open rule"),  # interface 0
+        (DeviceInfo("b", dongle.path, Link(0x5404, 0x3403)), "is listed with PID 5402, not 5404"),  # another PID
     ]
-    for info in forged:
-        with pytest.raises(NotSupported, match="does not pass the open rule"):
+    for info, why in forged:
+        with pytest.raises(NotSupported, match=why):
             with gateway.session(info):
                 pass  # pragma: no cover - never reached
     with pytest.raises(NoDongle, match="no longer connected"):  # a path that is not there at all

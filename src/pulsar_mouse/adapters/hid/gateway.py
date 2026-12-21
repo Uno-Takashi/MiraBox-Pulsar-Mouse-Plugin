@@ -162,10 +162,15 @@ class HidGateway:
             entry = next((e for e in entries if e.get("path") == device.address), None)
             if entry is None:
                 raise NoDongle(f"{device.name} is no longer connected")
-            if not may_open(entry) or entry.get("product_id") != device.link.link_pid:
+            if not may_open(entry):
                 raise NotSupported(
                     f"{device.name}: its interface does not pass the open rule (vendor 3710, a PID of the model table, "
                     "interface 3)"
+                )
+            if entry.get("product_id") != device.link.link_pid:
+                raise NotSupported(
+                    f"{device.name}: its interface is listed with PID {entry.get('product_id'):04X}, "
+                    f"not {device.link.link_pid:04X}"
                 )
             self._allowed[device.address] = device.link.link_pid  # it passes the open rule; opening may still fail
         with lock:
