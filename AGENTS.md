@@ -5,7 +5,7 @@ Humans: see [README.md](README.md) and [docs/development.md](docs/development.md
 
 ## What this is
 
-A Mirabox Stream Dock plugin written in Python and packaged with PyInstaller as `PulsarMouse.exe`, plus a
+A MiraBox Stream Dock plugin written in Python and packaged with PyInstaller as `PulsarMouse.exe`, plus a
 command line (`pulsar-mouse`) and a Python library (`pulsar_mouse`) for Pulsar mice of the Pulsar Fusion
 1.0.5.4 protocol. It reads the mice through their USB dongles or cables (HID feature reports), shows the
 battery and one setting (DPI step, polling rate, lift-off distance, profile, ...) on a knob (the N4 Pro

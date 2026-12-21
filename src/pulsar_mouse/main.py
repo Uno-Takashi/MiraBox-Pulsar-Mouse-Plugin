@@ -32,7 +32,7 @@ def build_plugin(
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Pulsar Mouse Controller for Stream Dock")
+    parser = argparse.ArgumentParser(description="Pulsar Mouse Plugin for MiraBox Stream Dock")
     parser.add_argument("-port", type=int, required=True, help="Stream Dock's WebSocket port")
     parser.add_argument("-pluginUUID", required=True, help="the plugin's id for this session")
     parser.add_argument("-registerEvent", required=True, help="the event that registers the plugin")

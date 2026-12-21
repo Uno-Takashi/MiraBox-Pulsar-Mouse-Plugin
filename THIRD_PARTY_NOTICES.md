@@ -1,6 +1,6 @@
 # Third-party notices
 
-Pulsar Mouse Controller includes or is derived from the following MIT-licensed work.
+Pulsar Mouse Plugin includes or is derived from the following MIT-licensed work.
 
 ## MiraboxSpace StreamDock-Plugin-SDK
 

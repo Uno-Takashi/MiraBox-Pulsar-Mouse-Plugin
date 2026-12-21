@@ -1,5 +1,5 @@
 {
-  "name": "Mirabox-Pulsar-Mouse-Controller-Plugin",
+  "name": "MiraBox-Pulsar-Mouse-Plugin",
   // A general-purpose Ubuntu image; every tool comes from a feature.
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu26.04",
 

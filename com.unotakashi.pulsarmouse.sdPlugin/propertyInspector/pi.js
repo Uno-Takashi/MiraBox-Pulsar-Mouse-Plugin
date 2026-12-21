@@ -1,4 +1,4 @@
-// Property inspector for Pulsar Mouse Controller.
+// Property inspector for Pulsar Mouse Plugin.
 // Binds every <select data-setting="name" data-default="value"> to the action's settings:
 // a change is saved at once (setSettings), and the plugin redraws the key or knob.
 // The "device" select is filled from the plugin: sendToPlugin {"request": "listDevices"} is answered with

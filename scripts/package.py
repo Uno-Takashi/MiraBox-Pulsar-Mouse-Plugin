@@ -32,7 +32,7 @@ MAC_BIN = "PulsarMouse"
 UDEV_RULE = ROOT / "packaging" / "linux" / "70-pulsar-mouse.rules"
 CLI_README = """pulsar-mouse {version} ({platform})
 
-The command line of Pulsar Mouse Controller: read and change the settings of a Pulsar mouse
+The command line of Pulsar Mouse Plugin: read and change the settings of a Pulsar mouse
 behind its USB dongle or on its cable. No vendor software needed.
 
     pulsar-mouse list
@@ -40,7 +40,7 @@ behind its USB dongle or on its cable. No vendor software needed.
     pulsar-mouse set polling 1000
     pulsar-mouse --help
 
-Documentation: https://github.com/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin#command-line
+Documentation: https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin#command-line
 """
 LINUX_NOTE = """
 Linux: to use the dongle without root, install the udev rule once and replug the dongle:

@@ -214,7 +214,8 @@ Run both after changing `src/pulsar_mouse/adapters/render/` and commit the resul
    assembles the plugin zip, and publishes a GitHub release with the files, `SHA256SUMS.txt` and build provenance
    attestations, using the CHANGELOG section as the notes.
 4. Check the release: the five files are there, `sha256sum -c SHA256SUMS.txt` passes on a download, and
-   `gh attestation verify <file> --repo Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin` succeeds.
+   `gh attestation verify <file> --repo Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin` succeeds (v0.1.0 predates the
+   rename and verifies with `--repo Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin`).
 
 The full checklist, with how to choose the version and what to do when a release goes wrong, is the release
 skill (`.claude/skills/release/SKILL.md`).
