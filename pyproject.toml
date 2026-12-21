@@ -1,0 +1,54 @@
+[project]
+name = "pulsar-mouse-controller"
+version = "0.1.0"
+description = "Stream Dock plugin, command line and Python library for Pulsar mice: battery and settings (DPI, polling rate, lift-off, profile...)"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "hidapi>=0.14",
+    "pillow>=11",
+    "websocket-client>=1.8",
+]
+
+[dependency-groups]
+dev = [
+    "pyinstaller>=6.10",
+    "pytest>=8",
+    "pytest-cov>=6",
+    "ruff>=0.8",
+    "websockets>=13",
+]
+
+[tool.uv]
+# Do not resolve versions published less than a day ago (a delay against hijacked releases).
+exclude-newer = "1 day"
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "src"]
+addopts = "--cov --cov-report=term-missing:skip-covered"
+
+[tool.coverage.run]
+branch = true
+source = ["src/pulsar_mouse"]
+relative_files = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "\\.\\.\\.$",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "."]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]

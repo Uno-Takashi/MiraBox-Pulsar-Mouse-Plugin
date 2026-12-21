@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-21
+
+### Added
+
+- Knob action: the mouse model, the battery (percent, gauge, charging bolt) and one setting in the control
+  bar: DPI step (default), polling rate, lift-off distance, profile, debounce time, sleep timer or low-power
+  threshold. Turn to change it (stops at the ends), press to read again.
+- Key action: the same on a key face. Press for the next or previous DPI step (wrapping around), the next
+  polling rate, lift-off distance or profile, to switch motion sync, angle snapping or ripple control, or to
+  read again. The key shows the value it changes.
+- Several devices: every Pulsar dongle (1K `3710:5402`, 8K `3710:5403` / `3710:5404`) and every mouse on its
+  own cable is found; each action follows the first device found or a device chosen in its settings (the
+  property inspector lists the connected devices). A cabled mouse and its dongle are shown as one device.
+- Label setting: the mouse model (for example `X2H V3`) or `Mouse`.
+- `pulsar-mouse`, a command line for Windows, macOS and Linux: `list`, `status` and `set` for every setting
+  the library writes, with JSON output, clear exit codes and `--simulator`; a udev rule for Linux.
+- `pulsar_mouse`, a Python library for the Pulsar Fusion 1.0.5.4 protocol: the model table (eleven mice,
+  wired and wireless), discovery with stable device ids, a typed reading of every setting (battery, profiles,
+  DPI table, lift-off, polling rate, angle snapping, ripple, motion sync, debounce, sleep timer, low-power
+  threshold, LED effect / brightness / colour, the 8K dongle's status LED, firmware bytes) and a setter for
+  each, checked against the model and the connection and read back after writing.
+- A layered code base (domain, application, adapters, composition roots) with a test of the dependency rule,
+  and tests by layer with branch coverage.
+- A write gate: only the documented registers are ever written, and only to mice in the model table; no
+  resets, no button bindings, no macros.
+- A simulator of several dongles and cabled mice (`PULSAR_MOUSE_SIMULATOR=1`, or `=multi`) for development
+  and tests.
+- Release files for Windows, macOS and Linux, built and smoke-tested by GitHub Actions with build provenance:
+  one Stream Dock plugin zip with the Windows exe and the macOS (Apple silicon) binary, and the command line
+  for each system. macOS and Linux are not yet tested with a real mouse.
+
+[Unreleased]: https://github.com/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Uno-Takashi/Mirabox-Pulsar-Mouse-Controller-Plugin/releases/tag/v0.1.0

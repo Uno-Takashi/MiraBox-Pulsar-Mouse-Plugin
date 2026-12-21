@@ -1,0 +1,107 @@
+name: Build
+
+# Builds the release files on each system (PyInstaller does not cross-compile) and assembles them:
+# - the Stream Dock plugin zip, with the Windows exe and the macOS binary
+# - the command line for Windows, macOS and Linux
+# Called by ci.yml (every push) and release.yml (tags).
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: A release tag such as v0.1.0; when given, the packages check it against the version.
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  binaries:
+    name: Build (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows-x86_64
+            plugin: true
+            exe_suffix: .exe
+          - os: macos-latest
+            platform: macos-arm64
+            plugin: true
+            exe_suffix: ""
+          - os: ubuntu-latest
+            platform: linux-x86_64
+            plugin: false   # Stream Dock has no Linux version: the command line only
+            exe_suffix: ""
+    env:
+      TAG_ARG: ${{ inputs.tag != '' && format('--check-tag {0}', inputs.tag) || '' }}
+      EXE_SUFFIX: ${{ matrix.exe_suffix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Tests on this system
+        if: runner.os != 'Linux'   # the CI test job already ran them on Linux
+        run: uv run pytest -q -p no:cacheprovider
+      - name: Build the plugin binary
+        if: matrix.plugin
+        run: uv run pyinstaller --noconfirm main.spec
+      - name: End-to-end test of the plugin binary (simulated mouse)
+        if: matrix.plugin
+        run: uv run python scripts/exe_smoke.py
+      - name: Build the command line
+        run: uv run pyinstaller --noconfirm cli.spec
+      - name: Smoke test of the command line (simulated mouse)
+        run: uv run python scripts/cli_smoke.py
+      - name: Package the command line
+        shell: bash
+        run: uv run python scripts/package.py cli --binary "dist/pulsar-mouse${EXE_SUFFIX}" --platform ${{ matrix.platform }} $TAG_ARG
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: build-${{ matrix.platform }}
+          path: |
+            dist/PulsarMouse.exe
+            dist/PulsarMouse
+            dist/pulsar-mouse-*.zip
+            dist/pulsar-mouse-*.tar.gz
+          if-no-files-found: error
+
+  package:
+    name: Package
+    needs: binaries
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TAG_ARG: ${{ inputs.tag != '' && format('--check-tag {0}', inputs.tag) || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: build-*
+          path: dist
+          merge-multiple: true
+      - name: The plugin zip (Windows exe + macOS binary)
+        run: uv run --no-project python scripts/package.py plugin --win dist/PulsarMouse.exe --mac dist/PulsarMouse --require-all $TAG_ARG
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum com.unotakashi.pulsarmouse.sdPlugin.zip pulsar-mouse-*.zip pulsar-mouse-*.tar.gz > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: release-files
+          path: |
+            dist/com.unotakashi.pulsarmouse.sdPlugin.zip
+            dist/pulsar-mouse-*.zip
+            dist/pulsar-mouse-*.tar.gz
+            dist/SHA256SUMS.txt
+          if-no-files-found: error

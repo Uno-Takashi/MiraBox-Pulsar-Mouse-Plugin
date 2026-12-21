@@ -1,0 +1,31 @@
+name: Bug report or mouse report
+description: Something does not work, or you tried the plugin with a mouse not marked as tested.
+labels: [bug]
+body:
+  - type: input
+    id: mouse
+    attributes:
+      label: Mouse and connection
+      description: Model, and the dongle PID from Device Manager (for example VID_3710&PID_5402), or "cable".
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Stream Dock device and software version
+      placeholder: N4 Pro E, Stream Dock 3.10.206
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The end of %APPDATA%\HotSpot\StreamDock\plugins\com.unotakashi.pulsarmouse.sdPlugin\logs\plugin.log
+      render: text
