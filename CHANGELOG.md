@@ -12,8 +12,9 @@ All notable changes to this project are documented here. The format follows
   repository moved to [Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin](https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin)
   (old links redirect). The plugin and action UUIDs are unchanged, so placed knobs and keys keep their settings.
 - `pulsar-mouse list --json` exits with 3 when no device is found, like `pulsar-mouse list`.
-- `PULSAR_MOUSE_SIMULATOR` turns the simulator on only for `1` or `multi`; other values (`0`, `false`) mean the
-  real devices. `--simulator` always simulates.
+- `PULSAR_MOUSE_SIMULATOR` turns the simulator on only for `1` or `multi`; unset, `0`, `false`, `no` and `off` mean
+  the real devices, and any other value is refused (the command line exits with 2, the plugin does not start)
+  instead of silently using the real mouse. `--simulator` always simulates.
 - The plugin zip now carries `LICENSE` and `THIRD_PARTY_NOTICES.md`, and the notices list the libraries the
   binaries bundle (Python, Pillow and its libraries, websocket-client, hidapi, OpenSSL, and libusb / libudev on
   Linux) with their licences.
@@ -31,6 +32,10 @@ All notable changes to this project are documented here. The format follows
 - The library opens only a device interface that its discovery found (vendor 3710, a PID of the model table,
   interface 3), also for a `DeviceInfo` made by hand.
 - A release now runs the same lint, tests and image check as CI on the tagged commit before it publishes.
+- A mouse whose dongle was unplugged fails at once with "no longer connected", without asking the other dongles
+  again on every call.
+- A key or knob whose first picture cannot be sent no longer leaves its mouse unread, and a change that could not
+  be finished after an unexpected error is dropped instead of being written later.
 
 ## [0.1.0] - 2026-12-22
 

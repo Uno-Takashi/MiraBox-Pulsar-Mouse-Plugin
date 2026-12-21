@@ -143,10 +143,10 @@ class MouseMonitor:
             first = not self._subscribers
             self._subscribers[key] = callback
             view = self._view
-        callback(view)
-        if first:
+        if first:  # before the first view: a key that cannot be drawn must not keep the polling from starting
             self._scheduler = scheduler
             scheduler.set_interval(self.poll_key, self.poll_interval * 1000, self.refresh)
+        self._show(key, callback, view)
         if first or view.settings is None:
             self.refresh()
 
@@ -163,10 +163,13 @@ class MouseMonitor:
         with self._lock:
             view, callbacks = self._view, list(self._subscribers.items())
         for key, callback in callbacks:
-            try:
-                callback(view)
-            except Exception as e:  # one key that cannot be drawn or sent must not stop the others or the poller
-                self._log.error(f"showing {key}: {e!r}")
+            self._show(key, callback, view)
+
+    def _show(self, key: str, callback: ViewListener, view: View) -> None:
+        try:
+            callback(view)
+        except Exception as e:  # one key that cannot be drawn or sent must not stop the others or the poller
+            self._log.error(f"showing {key}: {e!r}")
 
     def _stale(self, generation: int) -> bool:
         """Whether a poll that began at `generation` must be dropped (call under the lock)."""
@@ -311,9 +314,18 @@ class MouseMonitor:
                 self._share(reading)
                 self._report(callback, True)
         finally:
-            if not done:  # something unexpected: never leave the writer marked as running
+            if not done:  # something unexpected: never leave the writer running, nor writes the user did not just ask
                 with self._lock:
                     self._writing = False
+                    self._pending.clear()
+                    callbacks = [c for c in self._callbacks.values() if c is not None]
+                    self._callbacks.clear()
+                    self._view = replace(self._view, pending=())
+                for callback in callbacks:
+                    try:
+                        callback(False)
+                    except Exception:  # already failing: the original error is the one to raise
+                        pass
 
 
 class MonitorRegistry:

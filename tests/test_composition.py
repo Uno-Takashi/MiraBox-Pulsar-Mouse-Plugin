@@ -70,7 +70,29 @@ def test_only_known_scenario_names_turn_the_simulator_on():
     from pulsar_mouse import library
     from pulsar_mouse.adapters.hid.gateway import HidapiBackend
 
-    for off in ("", "0", "false", "no", "yes"):
+    for off in ("", "0", "false", "no", " OFF "):
         assert isinstance(library.default_backend({library.SIMULATOR_ENV: off}), HidapiBackend), off
     for on in ("1", "multi", " Multi "):
         assert isinstance(library.default_backend({library.SIMULATOR_ENV: on}), SimulatedBus), on
+
+
+def test_an_unknown_simulator_value_is_refused_rather_than_using_the_real_hardware():
+    import pytest
+
+    from pulsar_mouse import library
+
+    for typo in ("true", "mutli", "yes", "single"):
+        with pytest.raises(library.SimulatorSetting, match=typo):
+            library.default_backend({library.SIMULATOR_ENV: typo})
+
+
+def test_the_plugin_refuses_to_start_with_an_unknown_simulator_value(monkeypatch):
+    import pytest
+
+    errors = []
+    monkeypatch.setenv("PULSAR_MOUSE_SIMULATOR", "mutli")
+    monkeypatch.setattr(plugin_main.Logger, "error", classmethod(lambda cls, m: errors.append(m)))
+    monkeypatch.setattr(plugin_main, "Plugin", lambda *a, **k: pytest.fail("connected anyway"))
+    with pytest.raises(SystemExit) as e:
+        plugin_main.main(["-port", "1", "-pluginUUID", "u", "-registerEvent", "r", "-info", "{}"], startup_delay=0)
+    assert e.value.code == 2 and "mutli" in errors[0]

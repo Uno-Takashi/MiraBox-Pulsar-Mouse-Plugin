@@ -330,12 +330,15 @@ def main(
     out, err = out or sys.stdout, err or sys.stderr
     args = build_parser().parse_args(argv)
     if backend is None:
-        from ...library import SIMULATOR_ENV, default_backend
+        from ...library import SIMULATOR_ENV, SimulatorSetting, default_backend
 
         environ = dict(os.environ)
         if args.simulator and environ.get(SIMULATOR_ENV, "").strip().lower() != "multi":
             environ[SIMULATOR_ENV] = "1"  # simulated, whatever was exported
-        backend = default_backend(environ)
+        try:
+            backend = default_backend(environ)
+        except SimulatorSetting as e:
+            return _error(err, str(e), EXIT_USAGE)
     try:
         return args.run(HidGateway(backend), args, out)
     except NoDongle as e:

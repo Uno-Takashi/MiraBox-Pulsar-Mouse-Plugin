@@ -257,3 +257,10 @@ def test_simulator_always_simulates_whatever_was_exported(monkeypatch):
         out = io.StringIO()
         assert app.main(["--simulator", "list"], out, io.StringIO()) == 0, exported
         assert "dongle" in out.getvalue()
+
+
+def test_an_unknown_simulator_value_is_a_usage_error(monkeypatch):
+    monkeypatch.setenv("PULSAR_MOUSE_SIMULATOR", "mutli")
+    err = io.StringIO()
+    assert app.main(["status"], io.StringIO(), err) == app.EXIT_USAGE
+    assert "PULSAR_MOUSE_SIMULATOR" in err.getvalue() and "mutli" in err.getvalue()

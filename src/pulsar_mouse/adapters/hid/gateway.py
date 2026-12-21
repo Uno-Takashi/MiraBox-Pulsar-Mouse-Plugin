@@ -143,9 +143,14 @@ class HidGateway:
         """Open the device, ask who is there (01/84), and hold the lock while the caller talks to it.
 
         Only an interface that discovery found (vendor 3710, a PID of the model table, interface 3) is opened: a
-        `DeviceInfo` made by hand, or found by another gateway, is checked against a fresh discovery first.
+        `DeviceInfo` made by hand, or found by another gateway, is checked against a fresh discovery first. A device
+        that is no longer listed raises NoDongle at once (the other dongles are not asked again).
         """
         if self._allowed.get(device.address) != device.link.link_pid:
+            with lock:  # listing sends nothing: an unplugged device fails here, without asking every dongle again
+                listed = {e.get("path") for e in _wrap(self.backend.enumerate, "cannot list USB devices")}
+            if device.address not in listed:
+                raise NoDongle(f"{device.name} is no longer connected")
             self.discover()
             if self._allowed.get(device.address) != device.link.link_pid:
                 raise NotSupported(f"{device.name}: not a device interface discovery found")

@@ -708,12 +708,14 @@ def test_only_a_discovered_interface_is_opened():
     forged = [
         DeviceInfo("a", dongle.paths[0], Link(0x5402, 0x3403)),  # interface 0 of a dongle
         DeviceInfo("b", dongle.path, Link(0x5404, 0x3403)),  # a known path with another PID
-        DeviceInfo("c", b"elsewhere", Link(0x5402, 0x3403)),
     ]
     for info in forged:
         with pytest.raises(NotSupported, match="not a device interface discovery found"):
             with gateway.session(info):
                 pass  # pragma: no cover - never reached
+    with pytest.raises(NoDongle, match="no longer connected"):  # a path that is not there at all
+        with gateway.session(DeviceInfo("c", b"elsewhere", Link(0x5402, 0x3403))):
+            pass  # pragma: no cover - never reached
     # discovery ran again and asked the dongle who is paired (01/84, on interface 3); nothing else was sent or opened
     assert 0 not in dongle.opened_interfaces and all((f[1], f[2]) == (0x01, 0x84) for f in bus.sent)
 
@@ -723,3 +725,21 @@ def test_a_device_found_by_another_gateway_is_checked_again():
     [info] = HidGateway(bus).discover()
     with HidGateway(bus).session(info) as session:
         assert session.read_battery().percent == 64
+
+
+def test_a_held_mouse_whose_dongle_was_unplugged_is_no_longer_connected():
+    """Each call fails with NoDongle after a listing only: the other dongles are not asked again (01/84)."""
+    stays, goes = SimulatedDongle(SimulatedMouse()), SimulatedDongle(SimulatedMouse(0x3401), link_pid=0x5403)
+    bus = SimulatedBus(stays, goes)
+    infos = discover(bus)
+    mouse = open_device(next(i for i in infos if i.link.link_pid == 0x5403).id, bus)
+    mouse.read_battery()
+    bus.unplug(goes)
+    with pytest.raises(NoDongle):  # the open fails at once
+        mouse.read_battery()
+    mouse.gateway.discover()  # another user of the gateway (the property inspector's device list) noticed meanwhile
+    asked = len(stays.sent)
+    for _ in range(2):
+        with pytest.raises(NoDongle, match="no longer connected"):
+            mouse.read_battery()
+    assert len(stays.sent) == asked

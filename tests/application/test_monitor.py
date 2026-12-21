@@ -437,3 +437,42 @@ def test_a_poll_that_read_before_a_change_does_not_overwrite_its_read_back(rig):
     m.refresh()
     rig.run()
     assert m.view().settings.active_step == 3
+
+
+def test_a_failing_first_view_still_starts_the_polling(rig):
+    m = rig.registry.monitor("")
+
+    def boom(view):
+        raise RuntimeError("setImage on a closed socket")
+
+    m.subscribe("k1", boom, rig.scheduler)
+    assert POLL_KEY in rig.scheduler.intervals and rig.log.lines[-1][0] == "error"
+    rig.run()
+    assert m.view().settings is not None
+
+
+def test_a_writer_that_died_leaves_no_leftover_change(rig):
+    m, _ = rig.watch()
+    results = []
+
+    class Exploding:
+        def info(self, message):
+            raise SystemError("the log is gone")
+
+        warning = error = info
+
+    def raising(ok):
+        raise RuntimeError("alert failed too")
+
+    good_log = m._log
+    m._log = Exploding()
+    m.request("polling", 500)  # written; then the log fails before anything else
+    m.request("step", 3, on_result=raising)  # queued behind it
+    m.request("debounce", 4, on_result=results.append)
+    with pytest.raises(SystemError):
+        rig.run()
+    assert results == [False] and m.view().pending == () and m._pending == {}
+    m._log = good_log
+    assert m.move("step", -1)
+    rig.run()
+    assert rig.writes(0x05, 0x01) == [1]  # not the step 3 nobody asks for any more
