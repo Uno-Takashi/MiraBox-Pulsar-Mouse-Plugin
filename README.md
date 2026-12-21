@@ -95,6 +95,7 @@ Every [release](https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin/relea
 | `pulsar-mouse-<version>-windows-x86_64.zip` | the [command line](#command-line) on Windows |
 | `pulsar-mouse-<version>-macos-arm64.tar.gz` | the command line on macOS (Apple silicon) |
 | `pulsar-mouse-<version>-linux-x86_64.tar.gz` | the command line on Linux, with the udev rule |
+| `*.src.rpm` | the exact sources of the libraries the Linux command line bundles from the hidapi wheel (AlmaLinux 8 source packages; libusb, libudev, libblkid and libmount are under the LGPL) |
 | `SHA256SUMS.txt` | checksums of the files above |
 
 The builds are made by [GitHub Actions](.github/workflows/build.yml) from the tagged commit, with build provenance

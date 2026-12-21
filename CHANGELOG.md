@@ -22,6 +22,8 @@ All notable changes to this project are documented here. The format follows
   texts of everything the binaries bundle, with the exact versions and where their sources are (for the Linux
   libraries the hidapi wheel vendors, the exact AlmaLinux 8 source package). It is written at build time from what
   PyInstaller bundled. The Windows binaries leave out the Universal C run-time, which Windows 10 and later ship.
+- Every release also attaches those exact source packages (`*.src.rpm`; libusb, libudev, libblkid and libmount are
+  under the LGPL), downloaded and verified against AlmaLinux's signed repository metadata when the release is built.
 
 ### Fixed
 

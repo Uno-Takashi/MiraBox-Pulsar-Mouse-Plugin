@@ -65,7 +65,7 @@ jobs:
         env:
           PLATFORM: ${{ matrix.platform }}
           PLUGIN_BUILD: ${{ matrix.plugin && '--build build/main' || '' }}
-        run: uv run python scripts/licenses.py --platform "$PLATFORM" --build build/cli $PLUGIN_BUILD --out "dist/THIRD_PARTY_LICENSES-$PLATFORM.txt"
+        run: uv run python scripts/licenses.py --platform "$PLATFORM" --build build/cli $PLUGIN_BUILD --out "dist/THIRD_PARTY_LICENSES-$PLATFORM.txt" --sources "dist/SOURCES-$PLATFORM.json"
       - name: Package the command line
         shell: bash
         run: uv run python scripts/package.py cli --binary "dist/pulsar-mouse${EXE_SUFFIX}" --platform ${{ matrix.platform }} --licenses "dist/THIRD_PARTY_LICENSES-${{ matrix.platform }}.txt" $TAG_ARG
@@ -78,6 +78,7 @@ jobs:
             dist/pulsar-mouse-*.zip
             dist/pulsar-mouse-*.tar.gz
             dist/THIRD_PARTY_LICENSES-*.txt
+            dist/SOURCES-*.json
           if-no-files-found: error
 
   package:
@@ -103,9 +104,14 @@ jobs:
           uv run --no-project python scripts/package.py plugin --win dist/PulsarMouse.exe --mac dist/PulsarMouse
           --licenses dist/THIRD_PARTY_LICENSES-windows-x86_64.txt --licenses dist/THIRD_PARTY_LICENSES-macos-arm64.txt
           --require-all $TAG_ARG
+      - name: The exact source packages the licences name (downloaded and verified, attached to the release)
+        run: uv run --no-project python scripts/sources.py --list dist/SOURCES-linux-x86_64.json --out dist
       - name: Checksums
         working-directory: dist
-        run: sha256sum com.unotakashi.pulsarmouse.sdPlugin.zip pulsar-mouse-*.zip pulsar-mouse-*.tar.gz > SHA256SUMS.txt && cat SHA256SUMS.txt
+        run: |
+          shopt -s nullglob
+          sha256sum com.unotakashi.pulsarmouse.sdPlugin.zip pulsar-mouse-*.zip pulsar-mouse-*.tar.gz *.src.rpm > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: release-files
@@ -113,5 +119,6 @@ jobs:
             dist/com.unotakashi.pulsarmouse.sdPlugin.zip
             dist/pulsar-mouse-*.zip
             dist/pulsar-mouse-*.tar.gz
+            dist/*.src.rpm
             dist/SHA256SUMS.txt
           if-no-files-found: error

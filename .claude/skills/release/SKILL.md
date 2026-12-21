@@ -95,6 +95,8 @@ Watch the run until it ends (`gh run watch <id> --exit-status`, run in the backg
    - `pulsar-mouse-<V>-windows-x86_64.zip`
    - `pulsar-mouse-<V>-macos-arm64.tar.gz`
    - `pulsar-mouse-<V>-linux-x86_64.tar.gz`
+   - the `*.src.rpm` source packages that the Linux archive's `THIRD_PARTY_LICENSES.txt` names (the sources of the
+     libraries the hidapi wheel vendors; the build downloads and verifies them, see docs/development.md)
    - `SHA256SUMS.txt`
 2. Download into a new empty directory and check: `gh release download <T> --dir <empty dir>`, then
    `sha256sum -c SHA256SUMS.txt` there, and `gh attestation verify <file> --repo <owner>/<repo>` for the zip and one

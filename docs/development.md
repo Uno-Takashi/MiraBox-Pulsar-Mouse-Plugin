@@ -202,7 +202,8 @@ The command line (Windows, macOS, Linux):
 uv sync --frozen
 uv run --frozen pyinstaller --noconfirm cli.spec        # dist/pulsar-mouse (dist\pulsar-mouse.exe on Windows)
 uv run --frozen python scripts/cli_smoke.py            # the built binary against the simulator
-uv run --frozen python scripts/licenses.py --platform linux-x86_64 --build build/cli --out dist/THIRD_PARTY_LICENSES-linux-x86_64.txt
+uv run --frozen python scripts/licenses.py --platform linux-x86_64 --build build/cli --out dist/THIRD_PARTY_LICENSES-linux-x86_64.txt \
+    --sources dist/SOURCES-linux-x86_64.json   # the exact source packages a release attaches (scripts/sources.py)
 uv run --frozen python scripts/package.py cli --binary dist/pulsar-mouse --platform linux-x86_64 \
     --licenses dist/THIRD_PARTY_LICENSES-linux-x86_64.txt
 ```
@@ -233,8 +234,15 @@ Run both after changing `src/pulsar_mouse/adapters/render/` and commit the resul
 The full checklist, with how to choose the version and what to do when a release goes wrong, is the release
 skill (`.claude/skills/release/SKILL.md`).
 
-**Open decision (for the maintainer): LGPL sources.** The Linux command line bundles LGPL libraries vendored by the
-hidapi wheel (libusb, libudev, libblkid, libmount; AlmaLinux 8 builds). `THIRD_PARTY_LICENSES.txt` names the exact
-source package of each (on vault.almalinux.org), but the releases do not attach those source packages and the
-project makes no written offer for them. Whether to attach them to each release, to make a written offer, or to
-rely on the public links is the maintainer's decision; nothing in the build does either for now.
+**Sources attached to every release.** The Linux command line bundles libraries the hidapi wheel vendors
+(AlmaLinux 8 builds; libusb, libudev, libblkid and libmount are under the LGPL). `scripts/licenses.py --sources`
+lists their exact source packages from the libraries' own debug links, and the package job of `build.yml` runs
+`scripts/sources.py`, which downloads each `.src.rpm` from vault.almalinux.org and verifies it: the repository's
+`repomd.xml` signature against AlmaLinux 8's key (pinned fingerprint), the primary metadata's checksum, the
+package's sha256, and the RPM header's name, version and release against the list. The packages go into the release
+files and `SHA256SUMS.txt`; a missing or mismatched one fails the build, so nothing is published without them, and
+the release job checks every file against `SHA256SUMS.txt` before publishing. libgcc_s (GPL-3.0 with the GCC
+Runtime Library Exception) has no source package attached: the exception allows distributing the run-time library
+with the program without the GPL's obligations. To try the download: `uv run --no-project python
+scripts/sources.py --list dist/SOURCES-linux-x86_64.json --out /tmp/sources` after the Linux licence step.
+

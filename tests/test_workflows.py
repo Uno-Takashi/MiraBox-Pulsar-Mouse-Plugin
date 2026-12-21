@@ -46,3 +46,14 @@ def test_the_build_writes_and_ships_the_full_licence_texts():
         job("build.yml", "binaries").count("--licenses") == 1 and job("build.yml", "package").count("--licenses") == 2
     )
     assert "THIRD_PARTY_LICENSES-*.txt" in build
+
+
+def test_the_exact_source_packages_are_attached_to_every_release():
+    binaries, package = job("build.yml", "binaries"), job("build.yml", "package")
+    publish = job("release.yml", "publish")
+    assert "--sources" in binaries and "dist/SOURCES-*.json" in binaries
+    fetch = package.index("scripts/sources.py --list dist/SOURCES-linux-x86_64.json --out dist")
+    assert fetch < package.index("sha256sum ") and "*.src.rpm > SHA256SUMS.txt" in package
+    assert "dist/*.src.rpm" in package
+    assert publish.index("sha256sum -c SHA256SUMS.txt") < publish.index("gh release create")
+    assert "`*.src.rpm`" in publish

@@ -80,7 +80,9 @@ LICENSE.txt, PyInstaller's COPYING.txt) and, for what that environment does not 
 Python, the Linux libraries vendored by the hidapi wheel), from the upstream texts in `packaging/licenses/`. Each
 library's entry says where its sources are; the Linux libraries the hidapi wheel vendors are AlmaLinux 8 builds, and
 their entries name the exact source package of the bundled build (for example
-`systemd-239-82.el8_10.20.src.rpm` on vault.almalinux.org). To use other versions of these libraries, build the
+`systemd-239-82.el8_10.20.src.rpm` on vault.almalinux.org). **These source packages are attached to the same GitHub
+release as the binaries** (downloaded and verified against AlmaLinux's signed repository metadata when the release
+is built). To use other versions of these libraries, build the
 binaries yourself from this repository (see docs/development.md, "Building"). On Windows the binaries leave out the
 Universal C run-time, which ships with Windows 10 and later.
 
