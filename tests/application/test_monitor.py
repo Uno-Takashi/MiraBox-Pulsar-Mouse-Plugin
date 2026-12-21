@@ -503,3 +503,33 @@ def test_keys_stop_showing_changes_the_dead_writer_dropped(rig):
         rig.run()
     m._log = good_log
     assert views[-1].pending == () and not views[-1].is_pending("step")
+
+
+def test_a_failing_key_and_a_failing_log_do_not_keep_the_view_from_the_keys_after_them(rig):
+    """The failing key is subscribed first: the keys after it still see that the dead writer's changes are gone."""
+    m = rig.registry.monitor("")
+    broken, views = [], []
+
+    def drawing_fails(view):
+        if broken:
+            raise RuntimeError("setImage on a closed socket")
+
+    m.subscribe("first", drawing_fails, rig.scheduler)
+    m.subscribe("k", views.append, rig.scheduler)
+    rig.run()
+
+    class Exploding:
+        def info(self, message):
+            raise SystemError("the log is gone")
+
+        warning = error = info
+
+    good_log = m._log
+    m._log = Exploding()
+    m.request("polling", 500)
+    m.request("step", 3)
+    broken.append(True)
+    with pytest.raises(SystemError, match="the log is gone"):
+        rig.run()
+    m._log = good_log
+    assert views[-1].pending == () and not views[-1].is_pending("step")

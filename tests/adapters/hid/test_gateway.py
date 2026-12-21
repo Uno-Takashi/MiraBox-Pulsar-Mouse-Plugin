@@ -710,14 +710,14 @@ def test_only_a_discovered_interface_is_opened():
         DeviceInfo("b", dongle.path, Link(0x5404, 0x3403)),  # a known path with another PID
     ]
     for info in forged:
-        with pytest.raises(NotSupported, match="not a device interface discovery found"):
+        with pytest.raises(NotSupported, match="does not pass the open rule"):
             with gateway.session(info):
                 pass  # pragma: no cover - never reached
     with pytest.raises(NoDongle, match="no longer connected"):  # a path that is not there at all
         with gateway.session(DeviceInfo("c", b"elsewhere", Link(0x5402, 0x3403))):
             pass  # pragma: no cover - never reached
-    # discovery ran again and asked the dongle who is paired (01/84, on interface 3); nothing else was sent or opened
-    assert 0 not in dongle.opened_interfaces and all((f[1], f[2]) == (0x01, 0x84) for f in bus.sent)
+    # the listing (which sends nothing) decided: nothing was sent and nothing was opened
+    assert bus.sent == [] and not dongle.opened_interfaces
 
 
 def test_a_device_found_by_another_gateway_is_checked_again():

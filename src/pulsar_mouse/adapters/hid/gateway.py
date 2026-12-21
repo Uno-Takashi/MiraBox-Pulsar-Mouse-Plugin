@@ -105,7 +105,7 @@ class HidGateway:
     def __init__(self, backend: HidBackend):
         self.backend = backend
         self.timing = {**DEFAULT_TIMING, **getattr(backend, "timing", {})}
-        self._allowed: dict[bytes, int] = {}  # path -> USB PID of the interfaces the last discovery found
+        self._allowed: dict[bytes, int] = {}  # path -> USB PID of interfaces that passed the open rule
 
     def discover(self) -> list[DeviceInfo]:
         """Every Pulsar dongle and cabled mouse plugged in, identified, merged and in a stable order.
@@ -163,7 +163,10 @@ class HidGateway:
             if entry is None:
                 raise NoDongle(f"{device.name} is no longer connected")
             if not may_open(entry) or entry.get("product_id") != device.link.link_pid:
-                raise NotSupported(f"{device.name}: not a device interface discovery found")
+                raise NotSupported(
+                    f"{device.name}: its interface does not pass the open rule (vendor 3710, a PID of the model table, "
+                    "interface 3)"
+                )
             self._allowed[device.address] = device.link.link_pid  # it passes the open rule; opening may still fail
         with lock:
             dev = _wrap(lambda: self.backend.open(device.address), "cannot open the device")

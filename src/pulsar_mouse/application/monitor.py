@@ -169,7 +169,10 @@ class MouseMonitor:
         try:
             callback(view)
         except Exception as e:  # one key that cannot be drawn or sent must not stop the others or the poller
-            self._log.error(f"showing {key}: {e!r}")
+            try:
+                self._log.error(f"showing {key}: {e!r}")
+            except Exception:  # nor a log that fails
+                pass
 
     def _stale(self, generation: int) -> bool:
         """Whether a poll that began at `generation` must be dropped (call under the lock)."""
@@ -321,10 +324,7 @@ class MouseMonitor:
                     callbacks = [c for c in self._callbacks.values() if c is not None]
                     self._callbacks.clear()
                     self._view = replace(self._view, pending=())
-                try:
-                    self._publish()  # keys stop showing the dropped changes
-                except Exception:  # already failing: the original error is the one to raise
-                    pass
+                self._publish()  # keys stop showing the dropped changes (publishing never raises)
                 for callback in callbacks:
                     try:
                         callback(False)
