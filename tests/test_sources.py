@@ -170,24 +170,39 @@ class Done:
         self.returncode, self.stdout = code, out
 
 
-def test_the_signature_is_checked_against_the_pinned_key(monkeypatch):
+VALID = f"[GNUPG:] VALIDSIG ABC 2026-12-21 1 0 4 0 1 8 00 {sources.KEY_FINGERPRINT}"
+
+
+def gpg_says(monkeypatch, code, *lines):
     calls = []
 
     def run(command, **kwargs):
         calls.append(command)
-        if "--verify" in command:
-            return Done(0, f"[GNUPG:] GOODSIG X\n[GNUPG:] VALIDSIG ABC 2026 1 0 4 0 1 8 00 {sources.KEY_FINGERPRINT}\n")
-        return Done()
+        return Done(code, "\n".join(lines) + "\n") if "--verify" in command else Done()
 
     monkeypatch.setattr(sources.subprocess, "run", run)
+    return calls
+
+
+@pytest.mark.parametrize("word", ["EXPKEYSIG", "REVKEYSIG", "EXPSIG"])
+def test_a_signature_by_an_expired_or_revoked_key_is_refused_though_gpg_exits_0(monkeypatch, word):
+    """gpg exits 0 and reports VALIDSIG for these: the status words decide."""
+    gpg_says(monkeypatch, 0, f"[GNUPG:] {word} 2AE81E8ACED7258B AlmaLinux OS 8", VALID)
+    with pytest.raises(sources.SourceError, match=rf"\({word}\)"):
+        sources.verify_signature(b"repomd", b"asc", b"key", gpg="gpg")
+
+
+def test_the_signature_is_checked_against_the_pinned_key(monkeypatch):
+    calls = gpg_says(monkeypatch, 0, "[GNUPG:] NEWSIG", "[GNUPG:] GOODSIG 2AE81E8ACED7258B AlmaLinux OS 8", VALID)
     sources.verify_signature(b"repomd", b"asc", b"key", gpg="gpg")
     assert calls[0][:4] == ["gpg", "--batch", "--quiet", "--import"] and "--verify" in calls[1]
-    monkeypatch.setattr(
-        sources.subprocess, "run", lambda c, **k: Done(0, "[GNUPG:] VALIDSIG A 1 2 3 4 5 6 7 8 OTHERKEY\n")
-    )
+    gpg_says(monkeypatch, 0, "[GNUPG:] GOODSIG X", "[GNUPG:] VALIDSIG A 1 2 3 4 5 6 7 8 OTHERKEY")
     with pytest.raises(sources.SourceError, match="not signed"):
         sources.verify_signature(b"repomd", b"asc", b"key", gpg="gpg")
-    monkeypatch.setattr(sources.subprocess, "run", lambda c, **k: Done(1, "[GNUPG:] BADSIG X\n"))
+    gpg_says(monkeypatch, 1, "[GNUPG:] BADSIG X")
+    with pytest.raises(sources.SourceError, match=r"not signed .*\(BADSIG\)"):
+        sources.verify_signature(b"repomd", b"asc", b"key", gpg="gpg")
+    gpg_says(monkeypatch, 0, VALID)  # VALIDSIG alone is not enough
     with pytest.raises(sources.SourceError, match="not signed"):
         sources.verify_signature(b"repomd", b"asc", b"key", gpg="gpg")
     monkeypatch.setattr(sources.shutil, "which", lambda name: None)
@@ -199,8 +214,69 @@ def test_fetch(tmp_path):
     f = tmp_path / "x.src.rpm"
     f.write_bytes(b"data")
     assert sources.fetch(f.as_uri()) == b"data"
-    with pytest.raises(sources.SourceError):
-        sources.fetch((tmp_path / "missing").as_uri())
+    sleeps = []
+    with pytest.raises(sources.SourceError, match="tried 3 times"):
+        sources.fetch((tmp_path / "missing").as_uri(), sleep=sleeps.append)
+    assert sleeps == [5.0, 10.0]
+
+
+class Reply:
+    def __init__(self, status=200, body=b"rpm", fail_read=None):
+        self.status, self.body, self.fail_read = status, body, fail_read
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self):
+        if self.fail_read:
+            raise self.fail_read
+        return self.body
+
+
+def answers(monkeypatch, *replies):
+    """urlopen gives these replies (or raises these errors) in turn."""
+    pending = list(replies)
+
+    def urlopen(request, timeout):
+        reply = pending.pop(0)
+        if isinstance(reply, BaseException):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(sources.urllib.request, "urlopen", urlopen)
+    return pending
+
+
+def http_error(code):
+    return sources.urllib.error.HTTPError("https://vault.example/x", code, "status", {}, None)
+
+
+def test_fetch_tries_again_after_a_cut_off_reply_a_dropped_connection_or_a_server_error(monkeypatch):
+    sleeps = []
+    answers(
+        monkeypatch,
+        Reply(fail_read=sources.http.client.IncompleteRead(b"rp", 1)),
+        ConnectionResetError("reset by peer"),
+        Reply(body=b"the rpm"),
+    )
+    assert sources.fetch("https://vault.example/x", sleep=sleeps.append) == b"the rpm"
+    assert sleeps == [5.0, 10.0]
+    answers(monkeypatch, http_error(503), Reply(status=206), http_error(502))
+    with pytest.raises(sources.SourceError, match=r"HTTP 502 \(tried 3 times\)"):
+        sources.fetch("https://vault.example/x", sleep=sleeps.append)
+    answers(monkeypatch, http_error(429), Reply())
+    assert sources.fetch("https://vault.example/x", sleep=sleeps.append) == b"rpm"
+
+
+def test_fetch_gives_up_at_once_on_a_missing_file(monkeypatch):
+    sleeps = []
+    left = answers(monkeypatch, http_error(404), Reply())
+    with pytest.raises(sources.SourceError, match="HTTP 404"):
+        sources.fetch("https://vault.example/x", sleep=sleeps.append)
+    assert sleeps == [] and len(left) == 1
 
 
 def test_main(tmp_path, monkeypatch, capsys):
@@ -224,3 +300,41 @@ def test_gpg_runs_when_present(monkeypatch):
     with pytest.raises(sources.SourceError, match="not signed"):
         sources.verify_signature(b"repomd", b"not a signature", b"not a key")
     assert subprocess.run(["gpg", "--version"], capture_output=True).returncode == 0
+
+
+def test_malformed_metadata_and_packages_are_source_errors_not_tracebacks(tmp_path):
+    files = repository(("systemd", "239", "82.el8_10.20", rpm("systemd", "239", "82.el8_10.20")))
+    broken = dict(files)
+    broken[REPO + "repodata/repomd.xml"] = (
+        b'<repomd xmlns="http://linux.duke.edu/metadata/repo">'
+        b'<data type="primary"><checksum>0</checksum></data></repomd>'
+    )
+    with pytest.raises(sources.SourceError, match="malformed repomd.xml"):
+        sources.collect([package()], tmp_path, getter(broken), signed)
+    broken[REPO + "repodata/repomd.xml"] = b"<repomd"
+    with pytest.raises(sources.SourceError, match="malformed repomd.xml"):
+        sources.collect([package()], tmp_path, getter(broken), signed)
+    primary = gzip.compress(
+        b'<metadata xmlns="http://linux.duke.edu/metadata/common"><package><name>systemd</name><arch>src</arch>'
+        b'<checksum type="sha256">0</checksum></package></metadata>'
+    )
+    broken = repository(primary_checksum=hashlib.sha256(primary).hexdigest())
+    broken[REPO + "repodata/abc-primary.xml.gz"] = primary
+    with pytest.raises(sources.SourceError, match="malformed primary metadata"):
+        sources.collect([package()], tmp_path, getter(broken), signed)
+    cut = files[REPO + "Packages/systemd-239-82.el8_10.20.src.rpm"][:-12]
+    with pytest.raises(sources.SourceError, match="broken RPM header"):
+        sources.rpm_tags(cut)
+
+
+def test_a_failing_repository_is_read_once_and_named_for_every_package(tmp_path):
+    files = repository(("systemd", "239", "82.el8_10.20", rpm("systemd", "239", "82.el8_10.20")))
+    del files[REPO + "repodata/repomd.xml"]
+    get = getter(files)
+    with pytest.raises(sources.SourceError) as e:
+        sources.collect([package(), package("pcre2", "10.32", "4.el8_10")], tmp_path, get, signed)
+    assert get.asked.count(REPO + "repodata/repomd.xml") == 1
+    assert [line.split(":")[0] for line in str(e.value).splitlines()] == [
+        "systemd-239-82.el8_10.20.src.rpm",
+        "pcre2-10.32-4.el8_10.src.rpm",
+    ]
