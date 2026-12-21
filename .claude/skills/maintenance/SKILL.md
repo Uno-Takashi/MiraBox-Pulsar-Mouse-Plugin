@@ -79,10 +79,13 @@ Read [AGENTS.md](../../../AGENTS.md) first; its rules (hardware safety, English,
      `scripts/screenshots.py`; if PNGs change, look at them (before/after) and commit the new ones in this PR.
    - **PyInstaller**: read the changelog for macOS (onefile, console) and hidden-import changes.
    - **websocket-client**: the Stream Dock runtime (`adapters/streamdock/runtime`) and the e2e test.
-3. **Python itself**: when a newer stable Python has been out for three months and hidapi, Pillow and
+3. **Python patch version**: `.python-version` pins it (3.12.16), so local builds and every CI leg use the same
+   uv-managed interpreter. Move it to the newest 3.12.x uv offers (`uv python list 3.12`), then run the Linux
+   build and `scripts/licenses.py` locally before merging (a new layout of the interpreter's files shows there).
+4. **Python itself**: when a newer stable Python has been out for three months and hidapi, Pillow and
    PyInstaller support it, update `.python-version`, `requires-python`, ruff's `target-version`, the
    AGENTS.md/README mentions and the CI badge text in one PR.
-4. Checks (fix until they all pass; fixing broken code belongs in this PR):
+5. Checks (fix until they all pass; fixing broken code belongs in this PR):
    ```bash
    uv run ruff check . && uv run ruff format --check .
    uv run pytest --cov                       # fails under the threshold in pyproject.toml

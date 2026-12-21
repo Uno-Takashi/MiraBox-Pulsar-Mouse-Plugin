@@ -33,6 +33,7 @@ import ctypes
 import hashlib
 import importlib
 import importlib.metadata as metadata
+import json
 import os
 import platform
 import re
@@ -66,6 +67,7 @@ class Component:
     source: str
     texts: list[tuple[str, str]] = field(default_factory=list)  # (title, full text)
     bundled: set[str] = field(default_factory=set)  # what of it is in the binaries
+    package: dict[str, str] | None = None  # the exact source package of this build, attached to every release
 
 
 def norm(path: str | Path) -> str:
@@ -111,29 +113,32 @@ def owners() -> dict[str, metadata.Distribution]:
     return files
 
 
-def package_dirs() -> dict[str, metadata.Distribution]:
-    """The package folders of the installed distributions (site-packages/<package>), by normalised path.
-
-    A file that a package writes into its own folder at run time (comtypes/gen/__init__.py) is not in the
-    distribution's RECORD but is still that distribution's.
-    """
-    dirs: dict[str, metadata.Distribution] = {}
+def package_dirs() -> dict[str, list[metadata.Distribution]]:
+    """The package folders of the installed distributions (site-packages/<package>) and who claims each."""
+    dirs: dict[str, list[metadata.Distribution]] = {}
     for dist in metadata.distributions():
-        for f in dist.files or []:
-            top = Path(str(f)).parts[0]
-            if len(Path(str(f)).parts) > 1 and not top.endswith((".dist-info", ".data", "..")) and top != "..":
-                dirs[norm(dist.locate_file(top))] = dist
+        tops = {Path(str(f)).parts[0] for f in dist.files or [] if len(Path(str(f)).parts) > 1}
+        for top in tops:
+            if not top.endswith((".dist-info", ".data")) and top != "..":
+                dirs.setdefault(norm(dist.locate_file(top)), []).append(dist)
     return dirs
 
 
-def owner_of(path: str, owner: dict[str, metadata.Distribution], dirs: dict[str, metadata.Distribution]):
-    """The distribution a bundled file belongs to: by RECORD, else by the package folder it is in, else None."""
+def owner_of(
+    path: str, kind: str, owner: dict[str, metadata.Distribution], dirs: dict[str, list[metadata.Distribution]]
+) -> metadata.Distribution | None:
+    """The distribution a bundled file belongs to: by RECORD; else, for a Python module only, by the package folder
+    it is in when exactly one distribution claims that folder (comtypes writes comtypes/gen/__init__.py at run time,
+    so it is not in its RECORD). A native library outside every RECORD never belongs to a distribution."""
     if path in owner:
         return owner[path]
+    if kind not in ("PYMODULE", "PYSOURCE"):
+        return None
     parent = os.path.dirname(path)
     while parent and parent != os.path.dirname(parent):
         if parent in dirs:
-            return dirs[parent]
+            claimants = dirs[parent]
+            return claimants[0] if len(claimants) == 1 else None
         parent = os.path.dirname(parent)
     return None
 
@@ -223,7 +228,7 @@ class Linked:
     """A library a Python build links in that CPython's own licence list does not cover."""
 
     name: str
-    module: str  # present when this module is built in or bundled as an extension
+    modules: tuple[str, ...]  # present when one of these modules is built in or bundled as an extension
     licence: str
     texts: tuple[str, ...]
     source: str
@@ -232,20 +237,22 @@ class Linked:
 
 
 LINKED = (
-    Linked("bzip2", "_bz2", "bzip2-1.0.6", ("bzip2.txt",), "https://sourceware.org/bzip2/"),
-    Linked("XZ Utils (liblzma)", "_lzma", "0BSD", ("xz.txt",), "https://tukaani.org/xz/"),
+    Linked("bzip2", ("_bz2",), "bzip2-1.0.6", ("bzip2.txt",), "https://sourceware.org/bzip2/"),
+    Linked("XZ Utils (liblzma)", ("_lzma",), "0BSD", ("xz.txt",), "https://tukaani.org/xz/"),
     Linked(
         "SQLite",
-        "_sqlite3",
+        ("_sqlite3",),
         "blessing (public domain)",
         ("sqlite.txt",),
         "https://sqlite.org/",
         _attr("sqlite3", "sqlite_version"),
     ),
-    Linked("HACL*", "_sha2", "MIT", ("hacl.txt",), "https://github.com/hacl-star/hacl-star"),
+    Linked(
+        "HACL*", ("_md5", "_sha1", "_sha2", "_sha3"), "MIT", ("hacl.txt",), "https://github.com/hacl-star/hacl-star"
+    ),
     Linked(
         "libuuid (util-linux)",
-        "_uuid",
+        ("_uuid",),
         "BSD-3-Clause",
         ("libuuid.txt",),
         "https://github.com/util-linux/util-linux",
@@ -253,7 +260,7 @@ LINKED = (
     ),
     Linked(
         "ncurses",
-        "_curses",
+        ("_curses", "_curses_panel"),
         "X11-style (MIT)",
         ("ncurses.txt",),
         "https://invisible-island.net/ncurses/",
@@ -261,7 +268,7 @@ LINKED = (
     ),
     Linked(
         "libedit",
-        "readline",
+        ("readline",),
         "BSD-3-Clause",
         ("libedit.txt",),
         "https://thrysoee.dk/editline/",
@@ -273,7 +280,7 @@ LINKED = (
 def linked_present(item: Linked, extensions: set[str], builtins: Iterable[str], windows: bool) -> bool:
     if item.posix_only and windows:
         return False
-    return item.module in builtins or item.module in extensions
+    return any(m in builtins or m in extensions for m in item.modules)
 
 
 def python_components(extensions: set[str], builtins: Iterable[str], windows: bool) -> list[Component]:
@@ -303,7 +310,7 @@ def python_components(extensions: set[str], builtins: Iterable[str], windows: bo
                     item.licence,
                     item.source,
                     [(t, text_of(t)) for t in item.texts],
-                    {f"linked into Python ({item.module})"},
+                    {f"linked into Python ({', '.join(m for m in item.modules if m in extensions or m in builtins)})"},
                 )
             )
     return components
@@ -515,12 +522,15 @@ def native_component(path: Path) -> Component:
                 version = lib.version(path)
             except (OSError, AttributeError):
                 version = ""
-            source = lib.source(version)
             el = el_package(path) if lib.srpm else None
+            source = lib.source(version or (el[0] if el else ""))
+            package = None
             if el is not None:
                 srpm = f"{lib.srpm}-{el[0]}-{el[1]}.src.rpm"
+                repository = f"https://vault.almalinux.org/{el[2]}/BaseOS/Source/"
+                package = {"name": lib.srpm, "version": el[0], "release": el[1], "file": srpm, "repository": repository}
                 version = f"{version or el[0]} (AlmaLinux {el[2]} build {lib.srpm}-{el[0]}-{el[1]})"
-                source += f"; the exact source of this build: https://vault.almalinux.org/{el[2]}/BaseOS/Source/Packages/{srpm}"
+                source += f"; the exact source of this build: {repository}Packages/{srpm} (attached to the release)"
             elif lib.prefix == "libgcc_s":
                 source += f"; {system_package_source(Path(os.path.realpath(path))) or 'the build system GCC'}"
             return Component(
@@ -530,69 +540,83 @@ def native_component(path: Path) -> Component:
                 source,
                 [(t, text_of(t)) for t in lib.texts],
                 set(),
+                package,
             )
     raise MissingLicence(f"{path}: a bundled native library without a licence text in packaging/licenses")
 
 
 # --- the Python installation -------------------------------------------------------------------------------------
 
-# Extension modules of the Python installation whose licence texts this file carries (CPython's, and the libraries
-# in LINKED / CPython's incorporated software). Anything else from the installation fails: _tkinter (Tcl/Tk),
-# _dbm (GDBM / Berkeley DB), _crypt (libcrypt), the test modules.
-PYTHON_EXTENSIONS = frozenset(
-    {
-        "_asyncio",
-        "_bz2",
-        "_ctypes",
-        "_decimal",
-        "_elementtree",
-        "_hashlib",
-        "_lzma",
-        "_msi",
-        "_multiprocessing",
-        "_overlapped",
-        "_queue",
-        "_socket",
-        "_sqlite3",
-        "_ssl",
-        "_uuid",
-        "_wmi",
-        "_zoneinfo",
-        "pyexpat",
-        "select",
-        "unicodedata",
-        "winsound",
-    }
+# Standard extension modules that link code none of the texts here covers, or that are not part of a release build.
+DENIED_EXTENSIONS = frozenset(
+    {"_tkinter", "_dbm", "_gdbm", "_crypt", "nis", "_ctypes_test", "_xxtestfuzz", "xxsubtype", "xxlimited"}
 )
-# Libraries of the Python installation, by file name: the interpreter, the Visual C++ run-time (whose terms are in
-# the Windows build's LICENSE.txt), OpenSSL and libffi (CPython's incorporated software), SQLite (LINKED).
-PYTHON_BINARIES = tuple(
-    re.compile(p, re.IGNORECASE)
-    for p in (
-        r"python3\d*\.dll",
-        r"vcruntime140(_1)?\.dll",
-        r"libcrypto-3[\w-]*\.dll",
-        r"libssl-3[\w-]*\.dll",
-        r"libffi-\d+\.dll",
-        r"sqlite3\.dll",
-        r"libpython3(\.\d+)?\.(so(\.[\d.]+)?|dylib)",
+
+
+def readline_is_libedit() -> bool:
+    """Whether this interpreter's readline module is built on libedit (BSD), not GNU readline (GPL)."""
+    try:
+        return "editline" in importlib.import_module("readline")._READLINE_LIBRARY_VERSION.lower()
+    except (ImportError, AttributeError):
+        return False
+
+
+# Libraries of the Python installation, by file name, and the module whose licence entry (LINKED) they need ("" for
+# the interpreter itself, the Visual C++ run-time whose terms are in the Windows build's LICENSE.txt, and CPython's
+# incorporated software: OpenSSL, libffi, expat, zlib, libmpdec).
+PYTHON_LIBRARIES = tuple(
+    (re.compile(pattern), module)
+    for pattern, module in (
+        (r"python3\d*\.dll", ""),
+        (r"Python", ""),  # the python.org framework build's library (Python.framework/Versions/3.x/Python)
+        (r"libpython3(\.\d+)?\.(so(\.[\d.]+)?|dylib)", ""),
+        (r"(?i:vcruntime140(_1)?\.dll)", ""),
+        (r"(?i:lib(crypto|ssl)-3[\w-]*\.dll)", ""),
+        (r"lib(crypto|ssl)\.(3\.dylib|so\.3)", ""),
+        (r"(?i:libffi-\d+\.dll)|libffi(\.\d+)*\.(dylib|so(\.[\d.]+)?)", ""),
+        (r"libexpat(\.\d+)*\.(dylib|so(\.[\d.]+)?)", ""),
+        (r"libz(\.\d+)*\.(dylib|so(\.[\d.]+)?)", ""),
+        (r"libmpdec(\.\d+)*\.(dylib|so(\.[\d.]+)?)", ""),
+        (r"(?i:sqlite3\.dll)|libsqlite3(\.\d+)*\.(dylib|so(\.[\d.]+)?)", "_sqlite3"),
+        (r"liblzma(\.\d+)*\.(dylib|so(\.[\d.]+)?)", "_lzma"),
+        (r"libbz2(\.\d+)*\.(dylib|so(\.[\d.]+)?)", "_bz2"),
+        (r"lib(ncurses|panel|form|menu)w?(\.\d+)*\.(dylib|so(\.[\d.]+)?)", "_curses"),
+        (r"libedit(\.\d+)*\.(dylib|so(\.[\d.]+)?)", "readline"),
+        (r"libuuid(\.\d+)*\.(dylib|so(\.[\d.]+)?)", "_uuid"),
     )
 )
+# The framework build's bundle description (case-insensitive: Windows folds the case of paths).
+INFO_PLIST = re.compile(r"(^|[\\/])Resources[\\/]Info\.plist$", re.IGNORECASE)
 
 
-def python_part(file: str, kind: str, path: str, stdlib: str) -> str | None:
-    """Why a file of the Python installation is not covered by Python's licence texts here, or None."""
+def python_part(
+    file: str, kind: str, path: str, stdlib: str, libedit: bool | None = None
+) -> tuple[str | None, str | None]:
+    """(why a file of the Python installation is not covered by the texts here or None, the LINKED module it needs)."""
     if kind in ("PYMODULE", "PYSOURCE"):
-        return None
+        return None, None
     if kind == "DATA":
-        covered = within(path, stdlib) and not re.search(r"(^|[\\/])(tcl|tk|tkinter|idlelib)", path[len(stdlib) :])
-        return None if covered else "a data file of the Python installation"
+        if within(path, stdlib) and not re.search(r"(^|[\\/])(tcl|tk|tkinter|idlelib)", path[len(stdlib) :]):
+            return None, None
+        if INFO_PLIST.search(path):
+            return None, None
+        return "a data file of the Python installation", None
     if kind == "EXTENSION":
         module = file.split(".")[0]
-        return None if module in PYTHON_EXTENSIONS else f"Python's {module} extension (exclude it from the build)"
-    if any(p.fullmatch(file) for p in PYTHON_BINARIES):
-        return None
-    return "a library of the Python installation (exclude it from the build)"
+        if module in DENIED_EXTENSIONS or module.startswith(("_test", "xxlimited")):
+            return (
+                f"Python's {module} extension links code no licence text here covers (exclude it from the build)",
+                None,
+            )
+        if module not in sys.stdlib_module_names:
+            return f"{module} is not a standard extension module of this Python (exclude it from the build)", None
+        if module == "readline" and not (readline_is_libedit() if libedit is None else libedit):
+            return "Python's readline extension is built on GNU readline (GPL): exclude it from the build", None
+        return None, module
+    for pattern, module in PYTHON_LIBRARIES:
+        if pattern.fullmatch(file):
+            return None, module or None
+    return "a library of the Python installation (exclude it from the build)", None
 
 
 # --- putting it together -------------------------------------------------------------------------------------
@@ -619,7 +643,7 @@ def collect(
     for name, source, kind in entries:
         path = norm(source)
         file = name.replace("\\", "/").rsplit("/", 1)[-1]
-        dist = owner_of(path, owner, dirs)
+        dist = owner_of(path, kind, owner, dirs)
         if dist is not None and not (is_vendored(Path(path)) and dist.metadata["Name"].lower() not in VENDORED_COVERED):
             key = dist.metadata["Name"].lower()
             try:
@@ -629,11 +653,11 @@ def collect(
             except MissingLicence as e:
                 missing.append(str(e))
         elif dist is None and within(path, base):
-            problem = python_part(file, kind, path, stdlib)
+            problem, module = python_part(file, kind, path, stdlib)
             if problem:
                 missing.append(f"{source}: {problem}")
-            elif kind == "EXTENSION":
-                extensions.add(file.split(".")[0])
+            elif module:
+                extensions.add(module)
         elif dist is None and any(within(path, o) for o in own):
             continue  # this project's own code (LICENSE) and PyInstaller's build products
         elif kind != "BINARY" and kind != "EXTENSION":
@@ -668,9 +692,9 @@ def render(components: list[Component], platform_name: str, project: str, versio
         "name, exact version, licence, where it comes from, and the full licence texts. This project's own licence",
         "is LICENSE; THIRD_PARTY_NOTICES.md explains the list. The Source line of each library says where its",
         "sources are; for a library that records its build (the Linux libraries vendored by the hidapi wheel are",
-        "AlmaLinux 8 builds), it names the exact source package of the bundled build. The libraries are not",
-        "modified, and you may rebuild the binaries with other versions of them from this project's sources",
-        "(docs/development.md).",
+        "AlmaLinux 8 builds), it names the exact source package of the bundled build, and that source package",
+        "(.src.rpm) is attached to the same GitHub release as these binaries. The libraries are not modified, and",
+        "you may rebuild the binaries with other versions of them from this project's sources (docs/development.md).",
         "",
         "Contents:",
     ]
@@ -692,6 +716,16 @@ def render(components: list[Component], platform_name: str, project: str, versio
     return "\n".join(lines) + "\n"
 
 
+def source_packages(components: list[Component]) -> list[dict[str, str]]:
+    """The exact source packages of the bundled builds that record one, once each, with the components they serve."""
+    packages: dict[str, dict] = {}
+    for c in components:
+        if c.package:
+            entry = packages.setdefault(c.package["file"], {**c.package, "components": []})
+            entry["components"].append(c.name)
+    return [packages[k] for k in sorted(packages)]
+
+
 def project_info(root: Path = ROOT) -> tuple[str, str]:
     """The project's name (the README's title) and version (pyproject.toml)."""
     project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
@@ -704,6 +738,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--build", type=Path, action="append", required=True, help="a PyInstaller build folder")
     ap.add_argument("--platform", required=True, help="e.g. windows-x86_64, macos-arm64, linux-x86_64")
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--sources", type=Path, help="also write the exact source packages to attach (JSON)")
     args = ap.parse_args(argv)
     try:
         components = collect(args.build)
@@ -715,6 +750,11 @@ def main(argv: list[str] | None = None) -> int:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(render(components, args.platform, name, version), encoding="utf-8")
     print(f"wrote {args.out}: {len(components)} components")
+    if args.sources:
+        packages = source_packages(components)
+        args.sources.parent.mkdir(parents=True, exist_ok=True)
+        args.sources.write_text(json.dumps(packages, indent=2) + "\n", encoding="utf-8")
+        print(f"wrote {args.sources}: {len(packages)} source packages to attach")
     return 0
 
 

@@ -97,7 +97,10 @@ def test_vendored_native_libraries_get_their_exact_versions_and_texts(tmp_path):
         ("libblkid (util-linux)", "util-linux-"),
         ("PCRE2", "pcre2-"),
     ):
-        assert f"/BaseOS/Source/Packages/{srpm}" in found[name].source and found[name].source.endswith(".src.rpm")
+        assert (
+            f"/BaseOS/Source/Packages/{srpm}" in found[name].source
+            and "(attached to the release)" in found[name].source
+        )
     assert "(util-linux, as libblkid next to it)" in found["libuuid (util-linux)"].version
     assert "el8" in found["libselinux"].version and "Theodore Ts'o" in found["libuuid (util-linux)"].texts[0][1]
     text = licenses.render(list(found.values()), "linux-x86_64", "Pulsar Mouse Plugin", "1.2.3")
@@ -172,7 +175,7 @@ def test_python_components_follow_what_was_built_in_or_bundled(monkeypatch):
     def broken():
         raise ImportError("no such module")
 
-    item = licenses.Linked("Thing", "_thing", "MIT", ("hacl.txt",), "https://example.org", broken)
+    item = licenses.Linked("Thing", ("_thing",), "MIT", ("hacl.txt",), "https://example.org", broken)
     monkeypatch.setattr(licenses, "LINKED", (item,))
     assert by_name(licenses.python_components({"_thing"}, (), False))["Thing"].version.startswith("as built")
 
@@ -340,16 +343,17 @@ def test_an_unowned_file_in_the_repository_is_not_skipped(tmp_path):
 
 def test_files_of_the_python_installation():
     stdlib = licenses.norm(licenses.sysconfig.get_paths()["stdlib"])
-    assert licenses.python_part("json.py", "PYMODULE", stdlib, stdlib) is None
-    assert licenses.python_part("x.txt", "DATA", licenses.norm(Path(stdlib) / "email" / "x.txt"), stdlib) is None
-    assert licenses.python_part("tk.tcl", "DATA", licenses.norm(Path(stdlib) / "tkinter" / "tk.tcl"), stdlib)
-    assert licenses.python_part("x.dat", "DATA", licenses.norm(BASE / "share" / "x.dat"), stdlib)
-    assert (
-        licenses.python_part("_crypt.so", "EXTENSION", "", stdlib)
-        == "Python's _crypt extension (exclude it from the build)"
-    )
-    assert licenses.python_part("libpython3.12.so.1.0", "BINARY", "", stdlib) is None
-    assert licenses.python_part("libtcl9.0.so", "BINARY", "", stdlib)
+    part = licenses.python_part
+    assert part("json.py", "PYMODULE", stdlib, stdlib) == (None, None)
+    assert part("x.txt", "DATA", licenses.norm(Path(stdlib) / "email" / "x.txt"), stdlib) == (None, None)
+    assert part("tk.tcl", "DATA", licenses.norm(Path(stdlib) / "tkinter" / "tk.tcl"), stdlib)[0]
+    assert part("x.dat", "DATA", licenses.norm(BASE / "share" / "x.dat"), stdlib)[0]
+    assert part("Info.plist", "DATA", licenses.norm(BASE / "Resources" / "Info.plist"), stdlib) == (None, None)
+    assert "_crypt extension links code" in part("_crypt.so", "EXTENSION", "", stdlib)[0]
+    assert part("_bisect.cpython-312-x86_64-linux-gnu.so", "EXTENSION", "", stdlib) == (None, "_bisect")
+    assert part("libpython3.12.so.1.0", "BINARY", "", stdlib) == (None, None)
+    assert part("libsqlite3.so.0", "BINARY", "", stdlib) == (None, "_sqlite3")
+    assert part("libtcl9.0.so", "BINARY", "", stdlib)[0]
 
 
 def test_the_enterprise_linux_build_of_a_library(tmp_path):
@@ -357,12 +361,11 @@ def test_the_enterprise_linux_build_of_a_library(tmp_path):
     lib.write_bytes(b"\0libudev.so.1.6.11-239-82.el8_10.20.x86_64.debug\0")
     assert licenses.el_package(lib) == ("239", "82.el8_10.20", "8.10")
     component = licenses.native_component(lib)
-    assert component.version == "239 (AlmaLinux 8.10 build systemd-239-82.el8_10.20)" or component.version.startswith(
-        "239"
+    assert component.version == "239 (AlmaLinux 8.10 build systemd-239-82.el8_10.20)"
+    assert (
+        "https://vault.almalinux.org/8.10/BaseOS/Source/Packages/systemd-239-82.el8_10.20.src.rpm" in component.source
     )
-    assert component.source.endswith(
-        "https://vault.almalinux.org/8.10/BaseOS/Source/Packages/systemd-239-82.el8_10.20.src.rpm"
-    )
+    assert component.source.startswith("https://github.com/systemd/systemd/releases/tag/v239;")
     plain = tmp_path / "libudev-y.so.1"
     plain.write_bytes(b"no debug link")
     assert licenses.el_package(plain) is None and "vault" not in licenses.native_component(plain).source
@@ -390,3 +393,109 @@ def test_a_file_a_package_wrote_into_its_own_folder_belongs_to_it(tmp_path):
     build = write_tocs(tmp_path / "build2", modules=[("stray_module", stray)])
     with pytest.raises(licenses.MissingLicence, match="no installed distribution owns"):
         licenses.collect([build])
+
+
+# --- the real file lists of CI's interpreters ------------------------------------------------------------------
+
+DATA = Path(__file__).parent / "data"
+CPYTHON_3_12_16_BUILTINS = (  # sys.builtin_module_names of uv's CPython 3.12.16 (Linux)
+    "_abc _ast _codecs _collections _functools _hashlib _imp _io _locale _operator _signal _sre _ssl _stat _string "
+    "_symtable _thread _tokenize _tracemalloc _typing _warnings _weakref atexit builtins errno faulthandler gc "
+    "itertools marshal posix pwd sys time"
+).split()
+
+
+def real_build(tmp_path: Path, listing: str) -> Path:
+    """A build whose Python files are the real list of an interpreter, laid onto this interpreter's installation."""
+    binaries = []
+    for line in (DATA / listing).read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            kind, relative = line.split("\t")
+            binaries.append((relative.rsplit("/", 1)[-1], BASE / relative, kind))
+    return write_tocs(tmp_path / "build", modules=[("json", Path(json.__file__))], binaries=binaries)
+
+
+def test_the_real_linux_build_with_uvs_cpython_3_12_16(tmp_path):
+    """CI's Linux leg: 31 standard modules ship as separate files in lib-dynload; all are Python's own."""
+    build = real_build(tmp_path, "python-files-linux-cpython-3.12.16.txt")
+    found = by_name(licenses.collect([build], windows=False, builtins=CPYTHON_3_12_16_BUILTINS))
+    assert {"Python", "HACL*", "XZ Utils (liblzma)", "bzip2"} <= set(found)
+    assert "_md5" in next(iter(found["HACL*"].bundled)) and "SQLite" not in found
+
+
+def test_the_real_macos_build_with_the_python_org_framework_3_12_10(tmp_path):
+    """CI's macOS leg: the framework library, its Info.plist and OpenSSL libraries, and lib-dynload extensions."""
+    build = real_build(tmp_path, "python-files-macos-python.org-3.12.10.txt")
+    found = by_name(licenses.collect([build], windows=False, builtins=("_abc", "posix", "sys")))
+    assert {"Python", "HACL*", "XZ Utils (liblzma)", "bzip2"} <= set(found)
+
+
+def test_standard_modules_that_link_code_without_a_text_here_are_refused(tmp_path):
+    dynload = BASE / "lib" / "python3.12" / "lib-dynload"
+    names = (
+        "_tkinter",
+        "_dbm",
+        "_gdbm",
+        "_crypt",
+        "nis",
+        "_testcapi",
+        "_ctypes_test",
+        "xxlimited_35",
+        "_xxsubinterpreters",
+    )
+    binaries = [(f"{m}.so", dynload / f"{m}.cpython-312-x86_64-linux-gnu.so", "EXTENSION") for m in names]
+    with pytest.raises(licenses.MissingLicence) as e:
+        licenses.collect([write_tocs(tmp_path / "build", binaries=binaries)], windows=False)
+    assert len(str(e.value).splitlines()) == len(names)
+
+
+def test_readline_on_gnu_readline_is_refused():
+    stdlib = licenses.norm(licenses.sysconfig.get_paths()["stdlib"])
+    assert "GNU readline" in licenses.python_part("readline.so", "EXTENSION", "", stdlib, libedit=False)[0]
+    assert licenses.python_part("readline.so", "EXTENSION", "", stdlib, libedit=True) == (None, "readline")
+    assert isinstance(licenses.readline_is_libedit(), bool)
+
+
+def test_the_package_folder_rule_is_only_for_python_modules_of_one_distribution(tmp_path, monkeypatch):
+    """A native library a package folder holds outside its RECORD is nobody's; so is a module in a shared folder."""
+    copy = Path(websocket.__file__).parent / "libopenssl-copy.so.3"
+    build = write_tocs(tmp_path / "build", binaries=[("websocket/libopenssl-copy.so.3", copy, "BINARY")])
+    with pytest.raises(licenses.MissingLicence, match="libopenssl-copy.so.3"):
+        licenses.collect([build])
+    shared = licenses.norm(PIL_DIR)
+    real = licenses.package_dirs()
+    monkeypatch.setattr(
+        licenses, "package_dirs", lambda: {**real, shared: real[shared] + [metadata.distribution("hidapi")]}
+    )
+    build = write_tocs(tmp_path / "build2", modules=[("PIL.generated", PIL_DIR / "generated.py")])
+    with pytest.raises(licenses.MissingLicence, match="no installed distribution owns"):
+        licenses.collect([build])
+
+
+def test_the_source_packages_to_attach(tmp_path):
+    libudev = tmp_path / "libudev-x.so.1.6.11"
+    libudev.write_bytes(b"\0libudev.so.1.6.11-239-82.el8_10.20.x86_64.debug\0")
+    blkid = tmp_path / "libblkid-y.so.1.1.0"
+    blkid.write_bytes(b"\0libblkid.so.1.1.0-2.32.1-48.el8_10.x86_64.debug\0")
+    mount = tmp_path / "libmount-z.so.1.1.0"
+    mount.write_bytes(b"\0libmount.so.1.1.0-2.32.1-48.el8_10.x86_64.debug\0")
+    components = [licenses.native_component(p) for p in (libudev, blkid, mount)]
+    packages = licenses.source_packages(components)
+    assert [p["file"] for p in packages] == ["systemd-239-82.el8_10.20.src.rpm", "util-linux-2.32.1-48.el8_10.src.rpm"]
+    assert packages[1]["components"] == ["libblkid (util-linux)", "libmount (util-linux)"]
+    assert packages[0]["repository"] == "https://vault.almalinux.org/8.10/BaseOS/Source/"
+    assert "(attached to the release)" in components[0].source
+
+
+def test_main_writes_the_sources_list(tmp_path):
+    build = plugin_like_build(tmp_path)
+    out, listing = tmp_path / "L.txt", tmp_path / "SOURCES.json"
+    assert licenses.main(["--build", str(build), "--platform", "x", "--out", str(out), "--sources", str(listing)]) == 0
+    assert json.loads(listing.read_text()) == []  # nothing vendored with a recorded build in this one
+
+
+def test_the_framework_info_plist_on_a_case_folded_path():
+    """Windows folds the case of paths (os.path.normcase): the framework's Info.plist is still known."""
+    stdlib = licenses.norm(licenses.sysconfig.get_paths()["stdlib"])
+    folded = str(BASE / "Resources" / "Info.plist").lower()
+    assert licenses.python_part("info.plist", "DATA", folded, stdlib) == (None, None)
