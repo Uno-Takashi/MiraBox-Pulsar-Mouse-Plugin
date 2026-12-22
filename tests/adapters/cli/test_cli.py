@@ -42,7 +42,7 @@ def test_list_json_with_several_devices():
 def test_list_nothing_plugged_in():
     assert run(["list"], SimulatedBus())[0] == app.EXIT_NO_DEVICE
     code, out, _ = run(["list", "--json"], SimulatedBus())
-    assert code == 0 and json.loads(out) == []
+    assert code == app.EXIT_NO_DEVICE and json.loads(out) == []  # the same exit code as the plain list
 
 
 # --- status ---
@@ -249,3 +249,18 @@ def test_as_a_subprocess():
     assert refused.returncode == app.EXIT_INVALID and "invalid value" in refused.stderr
     version = subprocess.run([sys.executable, "cli.py", "--version"], cwd=ROOT, capture_output=True, text=True)
     assert version.stdout.strip() == f"pulsar-mouse {VERSION}"
+
+
+def test_simulator_always_simulates_whatever_was_exported(monkeypatch):
+    for exported in ("0", "false", "multi", "anything"):
+        monkeypatch.setenv("PULSAR_MOUSE_SIMULATOR", exported)
+        out = io.StringIO()
+        assert app.main(["--simulator", "list"], out, io.StringIO()) == 0, exported
+        assert "dongle" in out.getvalue()
+
+
+def test_an_unknown_simulator_value_is_a_usage_error(monkeypatch):
+    monkeypatch.setenv("PULSAR_MOUSE_SIMULATOR", "mutli")
+    err = io.StringIO()
+    assert app.main(["status"], io.StringIO(), err) == app.EXIT_USAGE
+    assert "PULSAR_MOUSE_SIMULATOR" in err.getvalue() and "mutli" in err.getvalue()

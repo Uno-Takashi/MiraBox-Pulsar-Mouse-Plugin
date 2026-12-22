@@ -95,6 +95,7 @@ Every [release](https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin/relea
 | `pulsar-mouse-<version>-windows-x86_64.zip` | the [command line](#command-line) on Windows |
 | `pulsar-mouse-<version>-macos-arm64.tar.gz` | the command line on macOS (Apple silicon) |
 | `pulsar-mouse-<version>-linux-x86_64.tar.gz` | the command line on Linux, with the udev rule |
+| `*.src.rpm` | the exact sources of the libraries the Linux command line bundles from the hidapi wheel (AlmaLinux 8 source packages; libusb, libudev, libblkid and libmount are under the LGPL) |
 | `SHA256SUMS.txt` | checksums of the files above |
 
 The builds are made by [GitHub Actions](.github/workflows/build.yml) from the tagged commit, with build provenance
@@ -187,7 +188,7 @@ lod: 0.7 mm
 | `pulsar-mouse list [--json]` | the connected dongles and cabled mice (id, name, connection) |
 | `pulsar-mouse status [--device ID] [--profile N] [--json]` | battery, charging, profile, DPI steps, polling rate, lift-off, motion sync, angle snapping, ripple, debounce, sleep timer, low-power threshold, LED, the 8K dongle's LED |
 | `pulsar-mouse set [--device ID] <setting> <value>` | one setting, checked against the mouse and its connection, written and read back |
-| `pulsar-mouse --simulator ...` | the same on a simulated mouse (also `PULSAR_MOUSE_SIMULATOR=1`, or `=multi` for several) |
+| `pulsar-mouse --simulator ...` | the same on a simulated mouse (also `PULSAR_MOUSE_SIMULATOR=1`, or `=multi` for several; `0`, `false`, `no` or `off` mean the real devices, any other value is refused) |
 | `pulsar-mouse --version` | the version |
 
 Settings for `set`: `dpi-step`, `profile`, `dpi` (`--step N`), `dpi-steps 400,800,1600` (`--active N`),

@@ -10,7 +10,6 @@ The HID backend is hidapi, or the simulated bus when PULSAR_MOUSE_SIMULATOR is s
 from __future__ import annotations
 
 import argparse
-import threading
 import time
 from collections.abc import Sequence
 
@@ -19,7 +18,7 @@ from .adapters.streamdock.actions import action_factory
 from .adapters.streamdock.runtime.logger import Logger
 from .adapters.streamdock.runtime.plugin import Plugin
 from .application.monitor import MonitorRegistry, start_thread
-from .library import default_backend
+from .library import SimulatorSetting, default_backend
 
 
 def build_plugin(
@@ -44,12 +43,10 @@ def main(argv: Sequence[str] | None = None, startup_delay: float = 1.0) -> None:
     args = parse_args(argv)
     Logger.info("plugin start")
     time.sleep(startup_delay)  # as the SDK does: give Stream Dock a moment before connecting
-    plugin = build_plugin(args.port, args.pluginUUID, args.registerEvent)
-    stopped = threading.Event()
-
-    def on_close(ws, status_code, message):
-        Logger.info("plugin stopped")
-        stopped.set()
-
-    plugin.ws.on_close = on_close
-    stopped.wait()
+    try:
+        plugin = build_plugin(args.port, args.pluginUUID, args.registerEvent)
+    except SimulatorSetting as e:
+        Logger.error(f"not starting: {e}")
+        raise SystemExit(2) from e
+    plugin.stopped.wait()  # set by the runtime however the connection ends, even before this line runs
+    Logger.info("plugin stopped")

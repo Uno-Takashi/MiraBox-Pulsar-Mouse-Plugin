@@ -11,6 +11,37 @@ All notable changes to this project are documented here. The format follows
 - The project is now called Pulsar Mouse Plugin (the name Stream Dock shows in its plugin list), and the
   repository moved to [Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin](https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin)
   (old links redirect). The plugin and action UUIDs are unchanged, so placed knobs and keys keep their settings.
+- `pulsar-mouse list --json` exits with 3 when no device is found, like `pulsar-mouse list`.
+- `PULSAR_MOUSE_SIMULATOR` turns the simulator on only for `1` or `multi`; unset, `0`, `false`, `no` and `off` mean
+  the real devices, and any other value is refused (the command line exits with 2, the plugin does not start)
+  instead of silently using the real mouse. `--simulator` always simulates.
+- The plugin zip now carries `LICENSE` and `THIRD_PARTY_NOTICES.md`, and the notices list the libraries the
+  binaries bundle (Python, Pillow and its libraries, websocket-client, hidapi, OpenSSL, and libusb / libudev on
+  Linux) with their licences.
+- Every plugin zip and command line archive also carries `THIRD_PARTY_LICENSES.txt`: the full licence and copyright
+  texts of everything the binaries bundle, with the exact versions and where their sources are (for the Linux
+  libraries the hidapi wheel vendors, the exact AlmaLinux 8 source package). It is written at build time from what
+  PyInstaller bundled. The Windows binaries leave out the Universal C run-time, which Windows 10 and later ship.
+- Every release also attaches those exact source packages (`*.src.rpm`; libusb, libudev, libblkid and libmount are
+  under the LGPL), downloaded and verified against AlmaLinux's signed repository metadata when the release is built.
+
+### Fixed
+
+- The plugin no longer keeps running when MiraBox Stream Dock refuses or drops its connection right at start.
+- A key or knob whose picture could not be sent (a closed connection) no longer stops later changes from being
+  written and the 30-second reads from showing.
+- A reading that began before a change no longer briefly shows the old value after the change, and an older
+  picture can no longer be sent after a newer one.
+- The library opens only a device interface that its discovery found (vendor 3710, a PID of the model table,
+  interface 3), also for a `DeviceInfo` made by hand.
+- A release now runs the same lint, tests and image check as CI on the tagged commit before it publishes.
+- A mouse whose dongle was unplugged fails at once with "no longer connected", without asking the other dongles
+  again on every call.
+- A key or knob whose first picture cannot be sent no longer leaves its mouse unread, and a change that could not
+  be finished after an unexpected error is dropped (and no longer shown as pending) instead of being written later.
+- A dongle that is plugged in but cannot be opened (held by another program) fails with "cannot open" without
+  asking the other dongles again.
+- The 30 ms pause after a write is timed with a fine clock; on Windows it could be shorter before.
 
 ## [0.1.0] - 2026-12-22
 

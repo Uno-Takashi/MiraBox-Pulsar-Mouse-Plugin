@@ -1,0 +1,14 @@
+From util-linux 2.32.1, libblkid/COPYING and libmount/COPYING (the full licence text follows as LGPL-2.1):
+
+libblkid: Copyright (C) 2001 Andreas Dilger; Copyright (C) 2003, 2004 Theodore Ts'o
+libmount: Copyright (C) 2008-2012 Karel Zak <kzak@redhat.com>
+(from libblkid/src/blkidP.h, libblkid/src/version.c, libmount/src/mountP.h)
+
+This library is free software; you can redistribute it and/or
+modify it under the terms of the GNU Lesser General Public
+License as published by the Free Software Foundation; either
+version 2.1 of the License, or (at your option) any later
+version.
+
+The complete text of the license is available in the
+../Documentation/licenses/COPYING.LGPLv2.1 file.

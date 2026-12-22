@@ -1,0 +1,18 @@
+# The files of the Python installation in CI's Windows binaries (uv's CPython 3.12.16, the interpreter of every CI
+# leg since .python-version pins it), relative to sys.base_prefix: kind <TAB> path. Read from the archives of the
+# plugin and the command line that run 50919215280 built (gh run download), mapped onto that interpreter's files.
+BINARY	DLLs/libcrypto-3-x64.dll
+BINARY	DLLs/libssl-3-x64.dll
+BINARY	python312.dll
+BINARY	vcruntime140.dll
+EXTENSION	DLLs/_bz2.pyd
+EXTENSION	DLLs/_decimal.pyd
+EXTENSION	DLLs/_elementtree.pyd
+EXTENSION	DLLs/_hashlib.pyd
+EXTENSION	DLLs/_lzma.pyd
+EXTENSION	DLLs/_queue.pyd
+EXTENSION	DLLs/_socket.pyd
+EXTENSION	DLLs/_ssl.pyd
+EXTENSION	DLLs/pyexpat.pyd
+EXTENSION	DLLs/select.pyd
+EXTENSION	DLLs/unicodedata.pyd

@@ -14,14 +14,27 @@ from .application.mouse import Mouse
 from .application.use_cases import find_device
 from .domain.devices import DeviceInfo
 
-# "1" = one 1K dongle with an X2H V3, "multi" = several devices (see adapters.simulator.scenarios).
+# "1" = one 1K dongle with an X2H V3, "multi" = several devices (see adapters.simulator.scenarios). Unset, "", "0",
+# "false", "no" or "off" mean the real devices; anything else is refused (a typo must not reach the real mouse).
 SIMULATOR_ENV = "PULSAR_MOUSE_SIMULATOR"
+SCENARIOS = ("1", "multi")
+REAL = ("", "0", "false", "no", "off")
+
+
+class SimulatorSetting(ValueError):
+    """PULSAR_MOUSE_SIMULATOR names no scenario and does not say "off"."""
 
 
 def default_backend(environ: Mapping[str, str] | None = None) -> HidBackend:
-    """hidapi, or the shared simulated bus when PULSAR_MOUSE_SIMULATOR is set."""
-    scenario = (os.environ if environ is None else environ).get(SIMULATOR_ENV)
-    if scenario:
+    """hidapi, or the shared simulated bus when PULSAR_MOUSE_SIMULATOR names a scenario. Raises SimulatorSetting
+    for a value that is neither a scenario nor off."""
+    scenario = (os.environ if environ is None else environ).get(SIMULATOR_ENV, "").strip().lower()
+    if scenario not in SCENARIOS + REAL:
+        scenarios, off = ", ".join(SCENARIOS), ", ".join(REAL[1:])
+        raise SimulatorSetting(
+            f"{SIMULATOR_ENV}={scenario!r} is neither a simulator scenario ({scenarios}) nor off ({off})"
+        )
+    if scenario in SCENARIOS:
         from .adapters.simulator import shared_bus
 
         return shared_bus(scenario)

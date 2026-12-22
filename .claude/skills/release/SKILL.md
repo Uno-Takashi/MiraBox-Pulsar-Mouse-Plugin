@@ -80,7 +80,7 @@ git tag -a <T> -m "<T>"
 git push origin <T>
 ```
 
-This starts `.github/workflows/release.yml`: it calls `build.yml` with the tag (builds and smoke-tests the plugin on
+This starts `.github/workflows/release.yml`: it runs `test.yml` (lint, tests, images) and calls `build.yml` with the tag (builds and smoke-tests the plugin on
 Windows and macOS and the command line on Windows, macOS and Linux, checks the tag against the versions, assembles
 the plugin zip and `SHA256SUMS.txt`), then attests build provenance and publishes the release with the CHANGELOG
 section as notes. If any build fails, nothing is published.
@@ -95,12 +95,15 @@ Watch the run until it ends (`gh run watch <id> --exit-status`, run in the backg
    - `pulsar-mouse-<V>-windows-x86_64.zip`
    - `pulsar-mouse-<V>-macos-arm64.tar.gz`
    - `pulsar-mouse-<V>-linux-x86_64.tar.gz`
+   - the `*.src.rpm` source packages that the Linux archive's `THIRD_PARTY_LICENSES.txt` names (the sources of the
+     libraries the hidapi wheel vendors; the build downloads and verifies them, see docs/development.md)
    - `SHA256SUMS.txt`
 2. Download into a new empty directory and check: `gh release download <T> --dir <empty dir>`, then
    `sha256sum -c SHA256SUMS.txt` there, and `gh attestation verify <file> --repo <owner>/<repo>` for the zip and one
    CLI archive.
 3. Look inside the plugin zip (Python `zipfile`, `unzip` may be missing): `manifest.json` says `"Version": "<V>"`,
-   both `PulsarMouse.exe` and `PulsarMouse` are there, and `PulsarMouse` is executable (mode 0755).
+   both `PulsarMouse.exe` and `PulsarMouse` are there, `PulsarMouse` is executable (mode 0755), and `LICENSE`,
+   `THIRD_PARTY_NOTICES.md` and `THIRD_PARTY_LICENSES.txt` (with the Windows and the macOS part) are there.
 4. The release page shows the CHANGELOG section and the file table; the README's Release and Downloads badges
    pick up the new version.
 

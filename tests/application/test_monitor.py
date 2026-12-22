@@ -367,3 +367,169 @@ def test_registry_defaults_and_start_thread():
     done = threading.Event()
     start_thread(done.set)
     assert done.wait(2)
+
+
+def test_a_failing_subscriber_does_not_stop_the_writer_or_the_polling(rig):
+    """A subscriber that raises (setImage on a closed socket) must not leave the writer marked as running."""
+    m = rig.registry.monitor("")
+    calls = []
+
+    def failing(view):
+        calls.append(view)
+        if len(calls) == 3:  # the request's publish
+            raise RuntimeError("send failed")
+
+    m.subscribe("a", failing, rig.scheduler)
+    rig.run()
+    assert m.move("step", +1)
+    rig.run()
+    assert rig.writes(0x05, 0x01) == [3] and not m._writing
+    assert any(kind == "error" and "send failed" in line for kind, line in rig.log.lines)
+    m.refresh()
+    rig.run()
+    assert m.view().settings.active_step == 3  # polling goes on
+    assert m.move("step", +1)
+    rig.run()
+    assert rig.writes(0x05, 0x01) == [3, 4]
+
+
+def test_a_failing_result_callback_is_logged(rig):
+    m, _ = rig.watch()
+
+    def broken(ok):
+        raise RuntimeError("alert failed")
+
+    assert m.move("step", +1, on_result=broken)
+    rig.run()
+    assert not m._writing and rig.log.lines[-1][0] == "error" and "alert failed" in rig.log.lines[-1][1]
+
+
+def test_the_writer_is_never_left_marked_as_running(rig):
+    m, _ = rig.watch()
+
+    class Exploding:
+        def info(self, message):
+            raise SystemError("the log is gone")
+
+        warning = error = info
+
+    m._log = Exploding()
+    m.move("step", +1)
+    with pytest.raises(SystemError):
+        rig.run()
+    assert not m._writing
+
+
+def test_a_poll_that_read_before_a_change_does_not_overwrite_its_read_back(rig):
+    m, _ = rig.watch()
+    original = m._read
+    raced = []
+
+    def read():
+        reading = original()  # the poll reads step 2...
+        if not raced:
+            raced.append(True)
+            m.request("step", 3)  # ...then a change is asked for and written before the poll stores
+            rig.jobs.pop()()
+        return reading
+
+    m._read = read
+    m.refresh()
+    rig.run()
+    assert m.view().settings.active_step == 3
+
+
+def test_a_failing_first_view_still_starts_the_polling(rig):
+    m = rig.registry.monitor("")
+
+    def boom(view):
+        raise RuntimeError("setImage on a closed socket")
+
+    m.subscribe("k1", boom, rig.scheduler)
+    assert POLL_KEY in rig.scheduler.intervals and rig.log.lines[-1][0] == "error"
+    rig.run()
+    assert m.view().settings is not None
+
+
+def test_a_writer_that_died_leaves_no_leftover_change(rig):
+    m, _ = rig.watch()
+    results = []
+
+    class Exploding:
+        def info(self, message):
+            raise SystemError("the log is gone")
+
+        warning = error = info
+
+    def raising(ok):
+        raise RuntimeError("alert failed too")
+
+    good_log = m._log
+    m._log = Exploding()
+    m.request("polling", 500)  # written; then the log fails before anything else
+    m.request("step", 3, on_result=raising)  # queued behind it
+    m.request("debounce", 4, on_result=results.append)
+    with pytest.raises(SystemError):
+        rig.run()
+    assert results == [False] and m.view().pending == () and m._pending == {}
+    m._log = good_log
+    assert m.move("step", -1)
+    rig.run()
+    assert rig.writes(0x05, 0x01) == [1]  # not the step 3 nobody asks for any more
+
+
+def test_keys_stop_showing_changes_the_dead_writer_dropped(rig):
+    m, views = rig.watch()
+
+    class Exploding:
+        def info(self, message):
+            raise SystemError("the log is gone")
+
+        warning = error = info
+
+    def drawing_fails_too(view):
+        if broken:
+            raise RuntimeError("setImage on a closed socket")
+
+    broken = []
+    m.subscribe("other", drawing_fails_too, rig.scheduler)
+    good_log = m._log
+    m._log = Exploding()
+    m.request("polling", 500)
+    m.request("step", 3)
+    broken.append(True)
+    assert views[-1].is_pending("step")
+    with pytest.raises(SystemError, match="the log is gone"):  # the original error is still raised
+        rig.run()
+    m._log = good_log
+    assert views[-1].pending == () and not views[-1].is_pending("step")
+
+
+def test_a_failing_key_and_a_failing_log_do_not_keep_the_view_from_the_keys_after_them(rig):
+    """The failing key is subscribed first: the keys after it still see that the dead writer's changes are gone."""
+    m = rig.registry.monitor("")
+    broken, views = [], []
+
+    def drawing_fails(view):
+        if broken:
+            raise RuntimeError("setImage on a closed socket")
+
+    m.subscribe("first", drawing_fails, rig.scheduler)
+    m.subscribe("k", views.append, rig.scheduler)
+    rig.run()
+
+    class Exploding:
+        def info(self, message):
+            raise SystemError("the log is gone")
+
+        warning = error = info
+
+    good_log = m._log
+    m._log = Exploding()
+    m.request("polling", 500)
+    m.request("step", 3)
+    broken.append(True)
+    with pytest.raises(SystemError, match="the log is gone"):
+        rig.run()
+    m._log = good_log
+    assert views[-1].pending == () and not views[-1].is_pending("step")

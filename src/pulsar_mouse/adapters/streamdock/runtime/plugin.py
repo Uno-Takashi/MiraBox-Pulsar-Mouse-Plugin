@@ -1,9 +1,10 @@
-"""The WebSocket connection to Stream Dock and the dispatch of its events to action instances.
+"""The WebSocket connection to MiraBox Stream Dock and the dispatch of its events to action instances.
 
 Derived from the MiraboxSpace StreamDock-Plugin-SDK (SDPythonSDK, MIT). See THIRD_PARTY_NOTICES.md.
 Changes from the SDK: actions come from an explicit registry instead of a directory scan, the
-action learns its controller ("Keypad" / "Knob") from willAppear, and the SDK's optional HTTPS
-server (which listened on all interfaces) is left out.
+action learns its controller ("Keypad" / "Knob") from willAppear, the SDK's optional HTTPS
+server (which listened on all interfaces) is left out, and `stopped` is set when the connection
+ends however it ends (closed, refused or dropped, even before anyone watched for it).
 """
 
 from __future__ import annotations
@@ -38,15 +39,23 @@ class Plugin:
         self.plugin_uuid = plugin_uuid
         self.actions: dict[str, Action] = {}
         self.timer = Timer()
+        self.stopped = threading.Event()  # set when the connection to Stream Dock has ended
         self._create_action = create_action
         self.ws = websocket.WebSocketApp(
             f"ws://127.0.0.1:{port}",
             on_open=lambda ws: self._on_open(ws, register_event),
             on_message=lambda ws, message: self.handle(json.loads(message)),
             on_error=lambda ws, error: Logger.error(f"WebSocket error: {error}"),
+            on_close=lambda ws, status_code, message: self.stopped.set(),
         )
         if connect:
-            threading.Thread(target=self.ws.run_forever, daemon=True).start()
+            threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self) -> None:
+        try:
+            self.ws.run_forever()
+        finally:
+            self.stopped.set()  # also when run_forever returns without calling on_close (a refused connection)
 
     def _on_open(self, ws, register_event: str) -> None:
         Logger.info("WebSocket connected")

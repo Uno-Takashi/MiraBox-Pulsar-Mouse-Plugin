@@ -81,7 +81,7 @@ class SimulatedDevice:
         if f[62] | f[63] << 8 != sum(f[:62]) & 0xFFFF:
             raise OSError("bad checksum")
         self.sent.append(f)
-        self.sent_at.append(time.monotonic())
+        self.sent_at.append(time.perf_counter())  # a fine clock (monotonic ticks every ~15.6 ms on Windows)
         if self.drop:
             self.drop -= 1
             return len(data)

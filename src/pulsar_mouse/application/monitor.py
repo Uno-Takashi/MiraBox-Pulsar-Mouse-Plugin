@@ -5,8 +5,9 @@ device every `poll_interval` seconds while at least one subscriber shows it, han
 `View`, and serialises changes: a burst of requests (a fast knob spin) is shown at once and written as one
 write of the last value, per setting. The `MonitorRegistry` keeps one monitor per device setting, and passes
 a fresh reading on to the other monitors that show the same device (a knob on "" and a key on that device's
-id stay in step without a second poll). Everything goes through the ports: the gateway, the scheduler, the
-task runner and the log.
+id stay in step without a second poll). A poll that began before a change was asked for or written is dropped,
+and a subscriber that raises is logged and skipped: it never stops the polling or the writer. Everything goes
+through the ports: the gateway, the scheduler, the task runner and the log.
 """
 
 from __future__ import annotations
@@ -112,6 +113,7 @@ class MouseMonitor:
         self._pending: dict[str, Any] = {}
         self._callbacks: dict[str, Callable[[bool], None] | None] = {}
         self._writing = False
+        self._generation = 0  # counts changes asked for and written: a poll that began before one is dropped
         self._last_logged: str | None = None
 
     @property
@@ -141,10 +143,10 @@ class MouseMonitor:
             first = not self._subscribers
             self._subscribers[key] = callback
             view = self._view
-        callback(view)
-        if first:
+        if first:  # before the first view: a key that cannot be drawn must not keep the polling from starting
             self._scheduler = scheduler
             scheduler.set_interval(self.poll_key, self.poll_interval * 1000, self.refresh)
+        self._show(key, callback, view)
         if first or view.settings is None:
             self.refresh()
 
@@ -159,9 +161,22 @@ class MouseMonitor:
 
     def _publish(self) -> None:
         with self._lock:
-            view, callbacks = self._view, list(self._subscribers.values())
-        for callback in callbacks:
+            view, callbacks = self._view, list(self._subscribers.items())
+        for key, callback in callbacks:
+            self._show(key, callback, view)
+
+    def _show(self, key: str, callback: ViewListener, view: View) -> None:
+        try:
             callback(view)
+        except Exception as e:  # one key that cannot be drawn or sent must not stop the others or the poller
+            try:
+                self._log.error(f"showing {key}: {e!r}")
+            except Exception:  # nor a log that fails
+                pass
+
+    def _stale(self, generation: int) -> bool:
+        """Whether a poll that began at `generation` must be dropped (call under the lock)."""
+        return self._writing or generation != self._generation
 
     def _log_once(self, message: str) -> None:
         if message != self._last_logged:  # the mouse sleeps a lot: do not log the same thing every poll
@@ -189,6 +204,8 @@ class MouseMonitor:
     # --- reading ---
     def refresh(self) -> None:
         """Read the device in the background and publish the result."""
+        with self._lock:
+            generation = self._generation
 
         def job():
             name = self.device_id or "the first device"
@@ -197,21 +214,21 @@ class MouseMonitor:
             except MouseAsleep as e:
                 self._log_once(f"mouse asleep ({name}): {e}")
                 with self._lock:
-                    if self._writing:
+                    if self._stale(generation):
                         return
                     old = self._view
                     self._view = View(old.device, old.settings, asleep=True, error=None if old.settings else "asleep")
             except Exception as e:
                 self._log_once(f"cannot read {name}: {e}")
                 with self._lock:
-                    if self._writing:
+                    if self._stale(generation):
                         return
                     self._view = View(error=str(e))
             else:
                 self._last_logged = None
                 with self._lock:
-                    if self._writing:
-                        return  # the writer reads back itself
+                    if self._stale(generation):
+                        return  # the writer reads back itself, or a change was asked for since this poll began
                     self._view = View(device=reading.device, settings=reading.settings)
                 self._share(reading)
             self._publish()
@@ -232,12 +249,13 @@ class MouseMonitor:
                 return True  # already there: nothing to write
             self._pending[kind] = value
             self._callbacks[kind] = on_result
+            self._generation += 1
             self._view = replace(view, pending=tuple(self._pending.items()))
             start = not self._writing
             self._writing = True
-        self._publish()
         if start:
-            self._run(self._write_loop)
+            self._run(self._write_loop)  # before publishing: a failing subscriber cannot keep it from starting
+        self._publish()
         return True
 
     def move(self, kind: str, delta: int, wrap: bool = False, on_result: Callable[[bool], None] | None = None) -> bool:
@@ -255,39 +273,63 @@ class MouseMonitor:
             return False
         return self.request(kind, not view.value(kind), on_result)
 
-    def _write_loop(self) -> None:
-        while True:
-            with self._lock:
-                if not self._pending:
-                    self._writing = False
-                    return
-                kind, want = next(iter(self._pending.items()))
+    def _report(self, callback: Callable[[bool], None] | None, ok: bool) -> None:
+        if callback is not None:
             try:
-                reading = self._write(kind, want)
+                callback(ok)
             except Exception as e:
-                self._log.error(f"{kind} {want}: {e}")
+                self._log.error(f"after the change: {e!r}")
+
+    def _write_loop(self) -> None:
+        done = False
+        try:
+            while True:
+                with self._lock:
+                    if not self._pending:
+                        self._writing = False
+                        done = True
+                        return
+                    kind, want = next(iter(self._pending.items()))
+                try:
+                    reading = self._write(kind, want)
+                except Exception as e:
+                    self._log.error(f"{kind} {want}: {e}")
+                    with self._lock:
+                        callback = None
+                        if self._pending.get(kind) == want:  # nobody asked for another value meanwhile
+                            del self._pending[kind]
+                            callback = self._callbacks.pop(kind, None)
+                        self._generation += 1
+                        old = self._view
+                        self._view = View(old.device, old.settings, pending=tuple(self._pending.items()))
+                    self._publish()
+                    self._report(callback, False)
+                    continue
                 with self._lock:
                     callback = None
-                    if self._pending.get(kind) == want:  # nobody asked for another value meanwhile
+                    if self._pending.get(kind) == want:
                         del self._pending[kind]
                         callback = self._callbacks.pop(kind, None)
-                    old = self._view
-                    self._view = View(old.device, old.settings, pending=tuple(self._pending.items()))
+                    self._generation += 1
+                    self._view = View(reading.device, reading.settings, pending=tuple(self._pending.items()))
+                self._log.info(f"{reading.device.name}: {kind} = {want}")
                 self._publish()
-                if callback:
-                    callback(False)
-                continue
-            with self._lock:
-                callback = None
-                if self._pending.get(kind) == want:
-                    del self._pending[kind]
-                    callback = self._callbacks.pop(kind, None)
-                self._view = View(reading.device, reading.settings, pending=tuple(self._pending.items()))
-            self._log.info(f"{reading.device.name}: {kind} = {want}")
-            self._publish()
-            self._share(reading)
-            if callback:
-                callback(True)
+                self._share(reading)
+                self._report(callback, True)
+        finally:
+            if not done:  # something unexpected: never leave the writer running, nor writes the user did not just ask
+                with self._lock:
+                    self._writing = False
+                    self._pending.clear()
+                    callbacks = [c for c in self._callbacks.values() if c is not None]
+                    self._callbacks.clear()
+                    self._view = replace(self._view, pending=())
+                self._publish()  # keys stop showing the dropped changes (publishing never raises)
+                for callback in callbacks:
+                    try:
+                        callback(False)
+                    except Exception:
+                        pass
 
 
 class MonitorRegistry:

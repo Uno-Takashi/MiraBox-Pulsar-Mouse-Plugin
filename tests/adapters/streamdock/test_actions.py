@@ -386,3 +386,42 @@ def test_the_base_action_shows_the_dpi():
     from pulsar_mouse.adapters.streamdock.actions.base import MouseAction
 
     assert MouseAction.shown(object()) == "dpi"
+
+
+def test_an_older_view_delivered_late_does_not_replace_the_picture(rig):
+    """Views arrive on several threads; the picture is always drawn from the latest one."""
+    from pulsar_mouse.application.monitor import View
+
+    rig.send("willAppear", KNOB, "k", settings={}, controller="Knob")
+    knob = rig.plugin.actions["k"]
+    latest = rig.ws.images("k")[-1]
+    knob.show(View())  # an old view ("nothing read yet") that a slow thread delivers last
+    assert rig.ws.images("k")[-1] == latest
+
+
+def test_pictures_are_drawn_one_at_a_time(rig):
+    import threading
+
+    from pulsar_mouse.application.monitor import View
+
+    rig.send("willAppear", KNOB, "k", settings={}, controller="Knob")
+    knob = rig.plugin.actions["k"]
+    inside, overlaps = [], []
+    original = knob.set_image
+
+    def set_image(url):
+        if inside:
+            overlaps.append(url)
+        inside.append(url)
+        threading.Event().wait(0.01)
+        inside.pop()
+        original(url)
+
+    knob.set_image = set_image
+    knob._image = None
+    threads = [threading.Thread(target=knob.show, args=(View(),)) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert overlaps == []

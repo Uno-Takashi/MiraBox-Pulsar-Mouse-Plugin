@@ -109,7 +109,9 @@ the domain or the application imports hid, PIL or websocket, when `render` impor
 Set `PULSAR_MOUSE_SIMULATOR=1` and the plugin (and the library, and the command line) talks to the simulator
 (one 1K dongle with an X2H V3) instead of USB; `PULSAR_MOUSE_SIMULATOR=multi` simulates a desk with several
 devices (an X2H V3 on a 1K dongle, an Xlite v4 on an 8K dongle with the status LED, an X2 V3 on its cable
-with its dongle plugged in too, and an Xlite V3 Wired). This works on any OS, also inside Stream Dock, which
+with its dongle plugged in too, and an Xlite V3 Wired). Only these two values turn the simulator on; unset, `0`, `false`, `no` and `off` mean the real devices, and any
+other value (a typo such as `mutli`) is refused: the command line exits with 2 and the plugin logs it and does
+not start. The command line's `--simulator` always simulates. This works on any OS, also inside Stream Dock, which
 is handy to try the pictures, the device list and the controls without a mouse. The end-to-end test
 (`tests/e2e/test_e2e.py`) starts `main.py` that way against a fake Stream Dock.
 
@@ -176,8 +178,17 @@ The plugin (Windows and macOS; `CodePathWin` / `CodePathMac` in the manifest nam
 uv sync --frozen
 uv run --frozen pyinstaller --noconfirm main.spec      # dist/PulsarMouse.exe on Windows, dist/PulsarMouse on macOS
 uv run --frozen python scripts/exe_smoke.py              # the end-to-end test against the binary
-uv run --frozen python scripts/package.py plugin --win dist/PulsarMouse.exe   # and/or --mac dist/PulsarMouse
+uv run --frozen python scripts/licenses.py --platform windows-x86_64 --build build/main --build build/cli \
+    --out dist/THIRD_PARTY_LICENSES-windows-x86_64.txt   # the full licence texts of what the binaries bundle
+uv run --frozen python scripts/package.py plugin --win dist/PulsarMouse.exe \
+    --licenses dist/THIRD_PARTY_LICENSES-windows-x86_64.txt   # and/or --mac dist/PulsarMouse, with its licences
 ```
+
+`scripts/licenses.py` reads what PyInstaller bundled from its tables of contents (`build/*/PYZ-00.toc`,
+`PKG-00.toc`) and writes the name, exact version and full licence text of each part; it fails when anything bundled
+has no licence text. Run it with the interpreter that built the binaries. `packaging/licenses/` holds the upstream
+texts the build environment does not ship (the libraries linked into Python, the Linux libraries the hidapi wheel
+vendors, libgcc).
 
 The release zip carries both binaries (`--require-all`); `.github/workflows/build.yml` builds each on its own
 runner and assembles the zip. To try a build in Stream Dock: quit Stream Dock, unzip into its plugins folder
@@ -191,7 +202,10 @@ The command line (Windows, macOS, Linux):
 uv sync --frozen
 uv run --frozen pyinstaller --noconfirm cli.spec        # dist/pulsar-mouse (dist\pulsar-mouse.exe on Windows)
 uv run --frozen python scripts/cli_smoke.py            # the built binary against the simulator
-uv run --frozen python scripts/package.py cli --binary dist/pulsar-mouse --platform linux-x86_64
+uv run --frozen python scripts/licenses.py --platform linux-x86_64 --build build/cli --out dist/THIRD_PARTY_LICENSES-linux-x86_64.txt \
+    --sources dist/SOURCES-linux-x86_64.json   # the exact source packages a release attaches (scripts/sources.py)
+uv run --frozen python scripts/package.py cli --binary dist/pulsar-mouse --platform linux-x86_64 \
+    --licenses dist/THIRD_PARTY_LICENSES-linux-x86_64.txt
 ```
 
 The hidapi wheel carries its native code on all three systems (on Linux also libusb and libudev, which
@@ -209,8 +223,8 @@ Run both after changing `src/pulsar_mouse/adapters/render/` and commit the resul
    `src/pulsar_mouse/_version.py` (and `uv lock`; `tests/test_versions.py` checks they agree), and add a
    section to `CHANGELOG.md` (`## [x.y.z] - YYYY-MM-DD`).
 2. Commit, then tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
-3. The release workflow (`release.yml`, which calls `build.yml`) builds and tests the plugin binaries on Windows
-   and macOS and the command line on Windows, macOS and Linux, checks that the tag matches the versions,
+3. The release workflow (`release.yml`) runs the same lint, tests and image check as CI on the tagged commit
+   (`test.yml`), and (`build.yml`) builds and tests the plugin binaries on Windows and macOS and the command line on Windows, macOS and Linux, checks that the tag matches the versions,
    assembles the plugin zip, and publishes a GitHub release with the files, `SHA256SUMS.txt` and build provenance
    attestations, using the CHANGELOG section as the notes.
 4. Check the release: the five files are there, `sha256sum -c SHA256SUMS.txt` passes on a download, and
@@ -219,3 +233,16 @@ Run both after changing `src/pulsar_mouse/adapters/render/` and commit the resul
 
 The full checklist, with how to choose the version and what to do when a release goes wrong, is the release
 skill (`.claude/skills/release/SKILL.md`).
+
+**Sources attached to every release.** The Linux command line bundles libraries the hidapi wheel vendors
+(AlmaLinux 8 builds; libusb, libudev, libblkid and libmount are under the LGPL). `scripts/licenses.py --sources`
+lists their exact source packages from the libraries' own debug links, and the package job of `build.yml` runs
+`scripts/sources.py`, which downloads each `.src.rpm` from vault.almalinux.org and verifies it: the repository's
+`repomd.xml` signature against AlmaLinux 8's key (pinned fingerprint), the primary metadata's checksum, the
+package's sha256, and the RPM header's name, version and release against the list. The packages go into the release
+files and `SHA256SUMS.txt`; a missing or mismatched one fails the build, so nothing is published without them, and
+the release job checks every file against `SHA256SUMS.txt` before publishing. libgcc_s (GPL-3.0 with the GCC
+Runtime Library Exception) has no source package attached: the exception allows distributing the run-time library
+with the program without the GPL's obligations. To try the download: `uv run --no-project python
+scripts/sources.py --list dist/SOURCES-linux-x86_64.json --out /tmp/sources` after the Linux licence step.
+

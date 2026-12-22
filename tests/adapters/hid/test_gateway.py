@@ -695,3 +695,73 @@ def test_session_wait_busy_uses_the_backend_timing():
     with g.session(g.discover()[0]) as s:
         s.wait_busy()  # 0 s on the simulator
         assert s.transport.busy_retry_delay == 0
+
+
+def test_only_a_discovered_interface_is_opened():
+    """DeviceInfo is public: a device built by hand must not make the gateway open any HID path."""
+    from pulsar_mouse.domain.devices import DeviceInfo
+    from pulsar_mouse.domain.link import Link
+
+    bus = SimulatedBus.single()
+    gateway = HidGateway(bus)
+    dongle = bus.dongle
+    forged = [
+        (DeviceInfo("a", dongle.paths[0], Link(0x5402, 0x3403)), "does not pass the open rule"),  # interface 0
+        (DeviceInfo("b", dongle.path, Link(0x5404, 0x3403)), "is listed with PID 5402, not 5404"),  # another PID
+    ]
+    for info, why in forged:
+        with pytest.raises(NotSupported, match=why):
+            with gateway.session(info):
+                pass  # pragma: no cover - never reached
+    with pytest.raises(NoDongle, match="no longer connected"):  # a path that is not there at all
+        with gateway.session(DeviceInfo("c", b"elsewhere", Link(0x5402, 0x3403))):
+            pass  # pragma: no cover - never reached
+    # the listing (which sends nothing) decided: nothing was sent and nothing was opened
+    assert bus.sent == [] and not dongle.opened_interfaces
+
+
+def test_a_device_found_by_another_gateway_is_checked_again():
+    bus = SimulatedBus.single()
+    [info] = HidGateway(bus).discover()
+    with HidGateway(bus).session(info) as session:
+        assert session.read_battery().percent == 64
+
+
+def test_a_held_mouse_whose_dongle_was_unplugged_is_no_longer_connected():
+    """Each call fails with NoDongle after a listing only: the other dongles are not asked again (01/84)."""
+    stays, goes = SimulatedDongle(SimulatedMouse()), SimulatedDongle(SimulatedMouse(0x3401), link_pid=0x5403)
+    bus = SimulatedBus(stays, goes)
+    infos = discover(bus)
+    mouse = open_device(next(i for i in infos if i.link.link_pid == 0x5403).id, bus)
+    mouse.read_battery()
+    bus.unplug(goes)
+    with pytest.raises(NoDongle):  # the open fails at once
+        mouse.read_battery()
+    mouse.gateway.discover()  # another user of the gateway (the property inspector's device list) noticed meanwhile
+    asked = len(stays.sent)
+    for _ in range(2):
+        with pytest.raises(NoDongle, match="no longer connected"):
+            mouse.read_battery()
+    assert len(stays.sent) == asked
+
+
+def test_a_listed_dongle_that_cannot_be_opened_does_not_rediscover():
+    """Plugged in but held by another program: "cannot open", without asking the other dongles again (01/84)."""
+    stays, held = SimulatedDongle(SimulatedMouse()), SimulatedDongle(SimulatedMouse(0x3401), link_pid=0x5403)
+    bus = SimulatedBus(stays, held)
+    mouse = open_device(next(i for i in discover(bus) if i.link.link_pid == 0x5403).id, bus)
+    mouse.read_battery()
+    real_open = bus.open
+
+    def refuse(path):
+        if path == held.path:
+            raise OSError("access denied (held by another program)")
+        return real_open(path)
+
+    bus.open = refuse
+    mouse.gateway.discover()  # another user of the gateway rediscovers meanwhile: the held dongle is not identified
+    asked = len(stays.sent)
+    for _ in range(2):
+        with pytest.raises(NoDongle, match="cannot open"):
+            mouse.read_battery()
+    assert len(stays.sent) == asked

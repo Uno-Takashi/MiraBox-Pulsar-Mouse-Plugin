@@ -244,7 +244,7 @@ def cmd_list(gateway: HidGateway, args: argparse.Namespace, out: TextIO) -> int:
             for d in devices
         ]
         print(json.dumps(listed, indent=2), file=out)
-        return 0
+        return 0 if devices else EXIT_NO_DEVICE
     if not devices:
         print("no Pulsar dongle or cabled Pulsar mouse found", file=out)
         return EXIT_NO_DEVICE
@@ -330,12 +330,15 @@ def main(
     out, err = out or sys.stdout, err or sys.stderr
     args = build_parser().parse_args(argv)
     if backend is None:
-        from ...library import SIMULATOR_ENV, default_backend
+        from ...library import SIMULATOR_ENV, SimulatorSetting, default_backend
 
         environ = dict(os.environ)
-        if args.simulator and not environ.get(SIMULATOR_ENV):
-            environ[SIMULATOR_ENV] = "1"
-        backend = default_backend(environ)
+        if args.simulator and environ.get(SIMULATOR_ENV, "").strip().lower() != "multi":
+            environ[SIMULATOR_ENV] = "1"  # simulated, whatever was exported
+        try:
+            backend = default_backend(environ)
+        except SimulatorSetting as e:
+            return _error(err, str(e), EXIT_USAGE)
     try:
         return args.run(HidGateway(backend), args, out)
     except NoDongle as e:

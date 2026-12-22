@@ -1,12 +1,19 @@
 """Package release files into dist/.
 
-    uv run python scripts/package.py plugin [--win dist/PulsarMouse.exe] [--mac dist/PulsarMouse] [--require-all]
-    uv run python scripts/package.py cli --binary dist/pulsar-mouse --platform linux-x86_64
+    uv run python scripts/package.py plugin [--win dist/PulsarMouse.exe] [--mac dist/PulsarMouse] [--require-all] \
+        --licenses dist/THIRD_PARTY_LICENSES-windows-x86_64.txt [--licenses ...-macos-arm64.txt]
+    uv run python scripts/package.py cli --binary dist/pulsar-mouse --platform linux-x86_64 \
+        --licenses dist/THIRD_PARTY_LICENSES-linux-x86_64.txt
     add --check-tag vX.Y.Z to either to fail unless the tag matches the project version
 
+Every archive carries LICENSE, THIRD_PARTY_NOTICES.md and THIRD_PARTY_LICENSES.txt: the full licence texts of what
+the binaries bundle, written by scripts/licenses.py after each build (one file per system; the plugin zip joins
+the files of the binaries it carries).
+
 plugin -> com.unotakashi.pulsarmouse.sdPlugin.zip: the plugin folder (manifest, property inspector, images) with
-          the Windows exe (CodePathWin) and/or the macOS binary (CodePathMac) inside, ready to unpack into Stream
-          Dock's plugins folder. --require-all (releases) fails unless both binaries are given.
+          the Windows exe (CodePathWin) and/or the macOS binary (CodePathMac), LICENSE and THIRD_PARTY_NOTICES.md
+          inside, ready to unpack into Stream Dock's plugins folder. --require-all (releases) fails unless both binaries
+          are given.
 cli    -> pulsar-mouse-<version>-<platform>.zip (Windows) or .tar.gz (Linux, macOS): the command line with
           README, LICENSE and THIRD_PARTY_NOTICES; on Linux also the udev rule.
 
@@ -30,6 +37,8 @@ PLUGIN = "com.unotakashi.pulsarmouse.sdPlugin"
 WIN_EXE = "PulsarMouse.exe"
 MAC_BIN = "PulsarMouse"
 UDEV_RULE = ROOT / "packaging" / "linux" / "70-pulsar-mouse.rules"
+LICENSE_FILES = ("LICENSE", "THIRD_PARTY_NOTICES.md")
+LICENSES_NAME = "THIRD_PARTY_LICENSES.txt"
 CLI_README = """pulsar-mouse {version} ({platform})
 
 The command line of Pulsar Mouse Plugin: read and change the settings of a Pulsar mouse
@@ -72,7 +81,19 @@ def check_version(tag: str | None, root: Path = ROOT) -> str:
     return version
 
 
-def package_plugin(win: Path | None, mac: Path | None, out: Path, require_all: bool, root: Path = ROOT) -> Path:
+def joined_licenses(files: list[Path]) -> bytes:
+    """The THIRD_PARTY_LICENSES.txt of an archive: the files scripts/licenses.py wrote for its binaries, joined."""
+    if not files:
+        raise SystemExit("give --licenses: the full licence texts of the bundled software (scripts/licenses.py)")
+    for f in files:
+        if not f.is_file():
+            raise SystemExit(f"{f} not found: run scripts/licenses.py after the build")
+    return b"\n\n".join(f.read_bytes().rstrip() for f in files) + b"\n"
+
+
+def package_plugin(
+    win: Path | None, mac: Path | None, out: Path, require_all: bool, licenses: list[Path], root: Path = ROOT
+) -> Path:
     binaries = {WIN_EXE: win, MAC_BIN: mac}
     for path in binaries.values():
         if path is not None and not path.exists():
@@ -81,12 +102,20 @@ def package_plugin(win: Path | None, mac: Path | None, out: Path, require_all: b
         raise SystemExit("a release needs both the Windows exe (--win) and the macOS binary (--mac)")
     if not any(binaries.values()):
         raise SystemExit("give --win and/or --mac")
+    texts = joined_licenses(licenses)
+    if require_all:
+        for system in ("windows", "macos"):
+            if f"binaries for {system}".encode() not in texts:
+                raise SystemExit(f"a release zip needs the licence texts of the {system} build too (--licenses)")
     out.parent.mkdir(parents=True, exist_ok=True)
     folder = root / PLUGIN
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for path in sorted(folder.rglob("*")):
             if path.is_file() and "logs" not in path.relative_to(folder).parts:
                 z.write(path, f"{PLUGIN}/{path.relative_to(folder).as_posix()}")
+        for name in LICENSE_FILES:  # the binaries bundle third-party code: its licences travel with them
+            z.write(root / name, f"{PLUGIN}/{name}")
+        z.writestr(f"{PLUGIN}/{LICENSES_NAME}", texts)
         for name, path in binaries.items():
             if path is not None:
                 info = zipfile.ZipInfo(f"{PLUGIN}/{name}")
@@ -96,9 +125,12 @@ def package_plugin(win: Path | None, mac: Path | None, out: Path, require_all: b
     return out
 
 
-def package_cli(binary: Path, platform: str, out_dir: Path, version: str, root: Path = ROOT) -> Path:
+def package_cli(
+    binary: Path, platform: str, out_dir: Path, version: str, licenses: list[Path], root: Path = ROOT
+) -> Path:
     if not binary.exists():
         raise SystemExit(f"{binary} not found: build it first (uv run pyinstaller --noconfirm cli.spec)")
+    texts = joined_licenses(licenses)
     windows = platform.startswith("windows")
     folder = f"pulsar-mouse-{version}-{platform}"
     linux = platform.startswith("linux")
@@ -106,8 +138,8 @@ def package_cli(binary: Path, platform: str, out_dir: Path, version: str, root: 
     files: list[tuple[str, bytes, int]] = [
         (f"{folder}/{binary.name}", binary.read_bytes(), 0o755),
         (f"{folder}/README.txt", readme.encode(), 0o644),
-        (f"{folder}/LICENSE", (root / "LICENSE").read_bytes(), 0o644),
-        (f"{folder}/THIRD_PARTY_NOTICES.md", (root / "THIRD_PARTY_NOTICES.md").read_bytes(), 0o644),
+        *((f"{folder}/{name}", (root / name).read_bytes(), 0o644) for name in LICENSE_FILES),
+        (f"{folder}/{LICENSES_NAME}", texts, 0o644),
     ]
     if linux:
         files.append((f"{folder}/{UDEV_RULE.name}", (root / UDEV_RULE.relative_to(ROOT)).read_bytes(), 0o644))
@@ -141,13 +173,16 @@ def main(argv: list[str] | None = None) -> int:
     cli.add_argument("--out-dir", type=Path, default=ROOT / "dist")
     for p in (plugin, cli):
         p.add_argument("--check-tag", help="a release tag such as v0.1.0")
+        p.add_argument(
+            "--licenses", type=Path, action="append", default=[], help="a file scripts/licenses.py wrote (repeatable)"
+        )
     args = ap.parse_args(argv)
 
     version = check_version(args.check_tag)
     if args.what == "plugin":
-        out = package_plugin(args.win, args.mac, args.out, args.require_all)
+        out = package_plugin(args.win, args.mac, args.out, args.require_all, args.licenses)
     else:
-        out = package_cli(args.binary, args.platform, args.out_dir, version)
+        out = package_cli(args.binary, args.platform, args.out_dir, version, args.licenses)
     print(f"wrote {out} ({out.stat().st_size // 1024} KiB), version {version}")
     return 0
 

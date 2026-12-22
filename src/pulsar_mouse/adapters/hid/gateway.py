@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from typing import Any, Protocol
 
 from ...domain.devices import DeviceInfo, FoundDevice, build_devices
-from ...domain.errors import MouseAsleep, NoDongle
+from ...domain.errors import MouseAsleep, NoDongle, NotSupported
 from ...domain.link import Link, identify
 from ...domain.models import INTERFACE, MATCH_PIDS, VID, dongle_kind
 from ...domain.settings import Battery, Settings
@@ -51,6 +51,15 @@ class HidapiBackend:
         dev = hid.device()
         dev.open_path(path)
         return dev
+
+
+def may_open(entry: dict[str, Any]) -> bool:
+    """The open rule: a Pulsar device interface of the model table (vendor 3710, a known PID, interface 3)."""
+    return (
+        entry.get("vendor_id", VID) == VID
+        and entry.get("product_id") in MATCH_PIDS
+        and entry.get("interface_number") == INTERFACE
+    )
 
 
 def _wrap(job, what: str):
@@ -96,6 +105,7 @@ class HidGateway:
     def __init__(self, backend: HidBackend):
         self.backend = backend
         self.timing = {**DEFAULT_TIMING, **getattr(backend, "timing", {})}
+        self._allowed: dict[bytes, int] = {}  # path -> USB PID of interfaces that passed the open rule
 
     def discover(self) -> list[DeviceInfo]:
         """Every Pulsar dongle and cabled mouse plugged in, identified, merged and in a stable order.
@@ -110,7 +120,7 @@ class HidGateway:
             failures: list[str] = []
             for e in entries:
                 pid, path = e.get("product_id"), e.get("path")
-                if e.get("vendor_id", VID) != VID or pid not in MATCH_PIDS or e.get("interface_number") != INTERFACE:
+                if not may_open(e):
                     continue
                 if path in seen:
                     continue
@@ -123,6 +133,7 @@ class HidGateway:
                 found.append(FoundDevice(path, link, e.get("serial_number") or "", e.get("product_string") or ""))
             if failures and not found:
                 raise NoDongle(failures[0])
+            self._allowed = {f.address: f.link.link_pid for f in found}
         return build_devices(found)
 
     def _identify_dongle(self, path: bytes, pid: int) -> Link:
@@ -138,7 +149,30 @@ class HidGateway:
 
     @contextmanager
     def session(self, device: DeviceInfo) -> Iterator[HidSession]:
-        """Open the device, ask who is there (01/84), and hold the lock while the caller talks to it."""
+        """Open the device, ask who is there (01/84), and hold the lock while the caller talks to it.
+
+        Only an interface that passes the open rule (vendor 3710, a PID of the model table, interface 3) is opened:
+        a `DeviceInfo` made by hand, or found by another gateway, is checked against a fresh listing first (which
+        sends nothing). A device that is no longer listed raises NoDongle; one that is listed but cannot be opened
+        raises NoDongle ("cannot open") from the open itself. The other dongles are never asked again.
+        """
+        if self._allowed.get(device.address) != device.link.link_pid:
+            with lock:  # listing sends nothing: the open rule is checked on it, no dongle is asked anything
+                entries = _wrap(self.backend.enumerate, "cannot list USB devices")
+            entry = next((e for e in entries if e.get("path") == device.address), None)
+            if entry is None:
+                raise NoDongle(f"{device.name} is no longer connected")
+            if not may_open(entry):
+                raise NotSupported(
+                    f"{device.name}: its interface does not pass the open rule (vendor 3710, a PID of the model table, "
+                    "interface 3)"
+                )
+            if entry.get("product_id") != device.link.link_pid:
+                raise NotSupported(
+                    f"{device.name}: its interface is listed with PID {entry.get('product_id'):04X}, "
+                    f"not {device.link.link_pid:04X}"
+                )
+            self._allowed[device.address] = device.link.link_pid  # it passes the open rule; opening may still fail
         with lock:
             dev = _wrap(lambda: self.backend.open(device.address), "cannot open the device")
             try:
