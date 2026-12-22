@@ -1,6 +1,6 @@
 [project]
 name = "pulsar-mouse-controller"
-version = "0.1.0"
+version = "0.1.1"
 description = "Stream Dock plugin, command line and Python library for Pulsar mice: battery and settings (DPI, polling rate, lift-off, profile...)"
 readme = "README.md"
 license = "MIT"

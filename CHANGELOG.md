@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-22
+
 ### Changed
 
 - The project is now called Pulsar Mouse Plugin (the name Stream Dock shows in its plugin list), and the
@@ -74,5 +76,6 @@ All notable changes to this project are documented here. The format follows
   one Stream Dock plugin zip with the Windows exe and the macOS (Apple silicon) binary, and the command line
   for each system. macOS and Linux are not yet tested with a real mouse.
 
-[Unreleased]: https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Uno-Takashi/MiraBox-Pulsar-Mouse-Plugin/releases/tag/v0.1.0
