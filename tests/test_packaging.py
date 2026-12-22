@@ -67,6 +67,8 @@ def test_plugin_zip_has_the_folder_and_both_binaries(tmp_path, binaries):
         assert f"{package.PLUGIN}/PulsarMouse.exe" in names
         mac_info = z.getinfo(f"{package.PLUGIN}/PulsarMouse")
         assert stat.S_IMODE(mac_info.external_attr >> 16) == 0o755
+        licences_info = z.getinfo(f"{package.PLUGIN}/{package.LICENSES_NAME}")
+        assert stat.S_IMODE(licences_info.external_attr >> 16) == 0o644  # readable by everyone after unzipping
         assert not any("/logs/" in n for n in names)
         assert all(n.startswith(package.PLUGIN + "/") for n in names)
 
