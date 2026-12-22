@@ -115,7 +115,10 @@ def package_plugin(
                 z.write(path, f"{PLUGIN}/{path.relative_to(folder).as_posix()}")
         for name in LICENSE_FILES:  # the binaries bundle third-party code: its licences travel with them
             z.write(root / name, f"{PLUGIN}/{name}")
-        z.writestr(f"{PLUGIN}/{LICENSES_NAME}", texts)
+        info = zipfile.ZipInfo(f"{PLUGIN}/{LICENSES_NAME}")
+        info.external_attr = 0o644 << 16  # writestr with a bare name would make it 0600: unreadable for others
+        info.compress_type = zipfile.ZIP_DEFLATED
+        z.writestr(info, texts)
         for name, path in binaries.items():
             if path is not None:
                 info = zipfile.ZipInfo(f"{PLUGIN}/{name}")

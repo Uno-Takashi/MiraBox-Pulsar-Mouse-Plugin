@@ -44,6 +44,7 @@ All notable changes to this project are documented here. The format follows
 - A dongle that is plugged in but cannot be opened (held by another program) fails with "cannot open" without
   asking the other dongles again.
 - The 30 ms pause after a write is timed with a fine clock; on Windows it could be shorter before.
+- `THIRD_PARTY_LICENSES.txt` in the plugin zip is readable by every user after unzipping on macOS (it was 0600).
 
 ## [0.1.0] - 2026-12-22
 
