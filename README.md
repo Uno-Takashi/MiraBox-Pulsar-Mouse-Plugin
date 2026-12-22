@@ -4,9 +4,9 @@
 
 | Name                                     |    Stmts |     Miss |   Branch |   BrPart |   Cover |   Missing |
 |----------------------------------------- | -------: | -------: | -------: | -------: | ------: | --------: |
-| src/pulsar\_mouse/adapters/cli/app.py    |      176 |        1 |       52 |        1 |     99% |        62 |
-| src/pulsar\_mouse/application/monitor.py |      240 |        0 |       52 |        1 |     99% |172-\>exit |
-| **TOTAL**                                | **2338** |    **1** |  **664** |    **2** | **99%** |           |
+| src/pulsar\_mouse/adapters/cli/app.py    |      179 |        1 |       52 |        1 |     99% |        62 |
+| src/pulsar\_mouse/application/monitor.py |      276 |        0 |       50 |        1 |     99% |187-\>exit |
+| **TOTAL**                                | **2406** |    **1** |  **672** |    **2** | **99%** |           |
 
 41 files skipped due to complete coverage.
 
