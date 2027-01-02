@@ -2,7 +2,8 @@
 
 ## Set-up
 
-The project uses [uv](https://docs.astral.sh/uv/) and Python 3.14.
+The project uses [uv](https://docs.astral.sh/uv/) and Python 3.14 (always uv's own build, the version in
+`.python-version`; `python-preference` in `pyproject.toml` keeps a system Python out of the binaries).
 
 ```bash
 uv sync                 # create .venv with the runtime and dev dependencies

@@ -24,6 +24,9 @@ dev = [
 [tool.uv]
 # Do not resolve versions published less than a day ago (a delay against hijacked releases).
 exclude-newer = "1 day"
+# Always uv's own Python build of .python-version. A system Python of the same version (Homebrew's on GitHub's macOS
+# runners) would bundle other libraries into the binaries, built for that runner's macOS version.
+python-preference = "only-managed"
 package = false
 
 [tool.pytest.ini_options]
