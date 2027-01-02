@@ -240,6 +240,6 @@ def test_the_specs_leave_the_universal_c_runtime_out_on_windows(spec):
         "x\\ucrtbase.dll",
     ):
         assert is_ucrt(name), name
-    for name in ("VCRUNTIME140.dll", "python312.dll", "libcrypto-3-x64.dll", "hid.cp312-win_amd64.pyd"):
+    for name in ("VCRUNTIME140.dll", "python314.dll", "libcrypto-3-x64.dll", "hid.cp314-win_amd64.pyd"):
         assert not is_ucrt(name), name
     assert "a.binaries = [b for b in a.binaries if not is_ucrt(b[0])]" in source

@@ -2,7 +2,7 @@
 
 ## Set-up
 
-The project uses [uv](https://docs.astral.sh/uv/) and Python 3.12.
+The project uses [uv](https://docs.astral.sh/uv/) and Python 3.14.
 
 ```bash
 uv sync                 # create .venv with the runtime and dev dependencies
@@ -154,7 +154,7 @@ Its tests (`tests/adapters/cli/`) run it in-process and as a subprocess with `--
 WSL cannot see USB HID devices. To probe the dongle from WSL, run the Windows Python through the Windows uv:
 
 ```bash
-uv.exe run --no-project --python 3.12 --with hidapi python -c "import hid; print(hid.enumerate(0x3710, 0))"
+uv.exe run --no-project --python 3.14 --with hidapi python -c "import hid; print(hid.enumerate(0x3710, 0))"
 ```
 
 To try the library itself there, copy `src/pulsar_mouse/` into a folder on the Windows side and call
