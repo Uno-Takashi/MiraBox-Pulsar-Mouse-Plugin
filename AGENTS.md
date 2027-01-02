@@ -80,7 +80,7 @@ domain  <-  application  <-  adapters  <-  composition roots
   a tested report. Reads are fine. A new register needs its source in `docs/protocol.md`, a plan in
   `domain/writes.py`, simulator support and tests. Do not try writes on real hardware without the user present.
 - **Language.** Code, comments, docstrings, docs, commit messages and UI strings are in English.
-- **Style.** Python 3.12, ruff (line length 120). Keep modules small and typed. Prefer explicit code over
+- **Style.** Python 3.14, ruff (line length 120). Keep modules small and typed. Prefer explicit code over
   dynamic discovery (actions are registered in `adapters/streamdock/actions/__init__.py`, so PyInstaller
   sees them).
 - **Tests.** Organised by layer (`tests/domain`, `tests/application` with the in-memory fakes in

@@ -1,9 +1,10 @@
-From CPython 3.12, Modules/_hacl (the HACL* code in the SHA-2 module):
+From CPython 3.14, Modules/_hacl (the HACL* code in the MD5, SHA-1, SHA-2, SHA-3, BLAKE2 and HMAC modules):
 
 MIT License
 
 Copyright (c) 2016-2022 INRIA, CMU and Microsoft Corporation
 Copyright (c) 2022-2023 HACL* Contributors
+Copyright (c) INRIA and Microsoft Corporation. All rights reserved. (the KaRaMeL headers in Modules/_hacl/include)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

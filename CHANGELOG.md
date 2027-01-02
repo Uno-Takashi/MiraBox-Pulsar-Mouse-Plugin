@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The release binaries are built with Python 3.14 (3.14.11; before, 3.12.16), and `THIRD_PARTY_LICENSES.txt` has the
+  licences of the libraries it adds (Zstandard, mimalloc, and zlib-ng on Windows). Running from a checkout and using
+  the Python library need Python 3.14.
+
 ## [0.1.1] - 2026-12-22
 
 ### Changed

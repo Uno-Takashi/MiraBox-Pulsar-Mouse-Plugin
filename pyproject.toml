@@ -5,7 +5,7 @@ description = "Stream Dock plugin, command line and Python library for Pulsar mi
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.14,<3.15"
 dependencies = [
     "hidapi>=0.14",
     "pillow>=11",
@@ -24,6 +24,9 @@ dev = [
 [tool.uv]
 # Do not resolve versions published less than a day ago (a delay against hijacked releases).
 exclude-newer = "1 day"
+# Always uv's own Python build of .python-version. A system Python of the same version (Homebrew's on GitHub's macOS
+# runners) would bundle other libraries into the binaries, built for that runner's macOS version.
+python-preference = "only-managed"
 package = false
 
 [tool.pytest.ini_options]
@@ -47,7 +50,7 @@ exclude_also = [
 
 [tool.ruff]
 line-length = 120
-target-version = "py312"
+target-version = "py314"
 src = ["src", "."]
 
 [tool.ruff.lint]
