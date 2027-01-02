@@ -1,6 +1,6 @@
 # The files of the Python installation in CI's macOS binaries (uv's CPython 3.14.11, the interpreter of every CI
 # leg since .python-version pins it), relative to sys.base_prefix: kind <TAB> path. Read from the archives of the
-# plugin and the command line that run RUNID built (gh run download), mapped onto that interpreter's files.
+# plugin and the command line that run 53273913775 built (gh run download), mapped onto that interpreter's files.
 BINARY	lib/libpython3.14.dylib
 EXTENSION	lib/python3.14/lib-dynload/_bisect.cpython-314-darwin.so
 EXTENSION	lib/python3.14/lib-dynload/_blake2.cpython-314-darwin.so
@@ -15,6 +15,7 @@ EXTENSION	lib/python3.14/lib-dynload/_csv.cpython-314-darwin.so
 EXTENSION	lib/python3.14/lib-dynload/_decimal.cpython-314-darwin.so
 EXTENSION	lib/python3.14/lib-dynload/_elementtree.cpython-314-darwin.so
 EXTENSION	lib/python3.14/lib-dynload/_heapq.cpython-314-darwin.so
+EXTENSION	lib/python3.14/lib-dynload/_hmac.cpython-314-darwin.so
 EXTENSION	lib/python3.14/lib-dynload/_json.cpython-314-darwin.so
 EXTENSION	lib/python3.14/lib-dynload/_lzma.cpython-314-darwin.so
 EXTENSION	lib/python3.14/lib-dynload/_md5.cpython-314-darwin.so
@@ -40,6 +41,5 @@ EXTENSION	lib/python3.14/lib-dynload/mmap.cpython-314-darwin.so
 EXTENSION	lib/python3.14/lib-dynload/pyexpat.cpython-314-darwin.so
 EXTENSION	lib/python3.14/lib-dynload/resource.cpython-314-darwin.so
 EXTENSION	lib/python3.14/lib-dynload/select.cpython-314-darwin.so
-EXTENSION	lib/python3.14/lib-dynload/termios.cpython-314-darwin.so
 EXTENSION	lib/python3.14/lib-dynload/unicodedata.cpython-314-darwin.so
 EXTENSION	lib/python3.14/lib-dynload/zlib.cpython-314-darwin.so

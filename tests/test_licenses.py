@@ -491,7 +491,7 @@ PYTHON_PARTS = {
 
 
 def test_the_real_windows_build_of_ci_with_uvs_cpython_3_14_11(tmp_path):
-    """CI's Windows leg: the files of Python's installation in the binaries run RUNID built."""
+    """CI's Windows leg: the files of Python's installation in the binaries run 53273913775 built."""
     build = real_build(tmp_path, "python-files-windows-cpython-3.14.11.txt")
     found = by_name(licenses.collect([build], windows=True, builtins=CPYTHON_3_14_11_WINDOWS_BUILTINS))
     assert set(found) == PYTHON_PARTS | {"zlib-ng"}
@@ -499,7 +499,7 @@ def test_the_real_windows_build_of_ci_with_uvs_cpython_3_14_11(tmp_path):
 
 
 def test_the_real_macos_build_of_ci_with_uvs_cpython_3_14_11(tmp_path):
-    """CI's macOS leg: the files of Python's installation in the binaries run RUNID built."""
+    """CI's macOS leg: the files of Python's installation in the binaries run 53273913775 built."""
     build = real_build(tmp_path, "python-files-macos-cpython-3.14.11.txt")
     found = by_name(licenses.collect([build], windows=False, builtins=("_abc", "posix", "sys")))
     assert set(found) == PYTHON_PARTS

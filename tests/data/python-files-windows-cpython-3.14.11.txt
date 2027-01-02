@@ -1,6 +1,6 @@
 # The files of the Python installation in CI's Windows binaries (uv's CPython 3.14.11, the interpreter of every CI
 # leg since .python-version pins it), relative to sys.base_prefix: kind <TAB> path. Read from the archives of the
-# plugin and the command line that run RUNID built (gh run download), mapped onto that interpreter's files.
+# plugin and the command line that run 53273913775 built (gh run download), mapped onto that interpreter's files.
 BINARY	DLLs/libcrypto-3-x64.dll
 BINARY	DLLs/libssl-3-x64.dll
 BINARY	python314.dll
