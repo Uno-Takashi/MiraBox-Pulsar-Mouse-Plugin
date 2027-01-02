@@ -243,7 +243,7 @@ LINKED = (
     Linked(  # since Python 3.14; tarfile, zipfile and shutil import it
         "Zstandard (libzstd)",
         ("_zstd",),
-        "BSD-3-Clause",
+        "BSD-3-Clause and MIT (libdivsufsort-lite)",
         ("zstd.txt",),
         "https://github.com/facebook/zstd",
         _attr("_zstd", "zstd_version"),

@@ -172,6 +172,7 @@ def test_python_components_follow_what_was_built_in_or_bundled(monkeypatch):
     assert "zlib-ng" not in found  # only Windows builds of Python use it
     zstd = found["Zstandard (libzstd)"]
     assert re.fullmatch(r"\d+\.\d+\.\d+", zstd.version) and "Meta Platforms" in zstd.texts[0][1]
+    assert "Yuta Mori" in zstd.texts[0][1]  # libdivsufsort-lite, inside libzstd
     zlib_ng = by_name(licenses.python_components(set(), ("zlib",), windows=True))["zlib-ng"]
     assert "Jean-loup Gailly and Mark Adler" in zlib_ng.texts[0][1]
 
